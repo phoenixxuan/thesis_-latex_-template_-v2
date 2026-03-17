@@ -19,10 +19,13 @@
 # these rules might exclude image files for figures etc.
 # *.ps
 # *.eps
-# *.pdf
 
 ## Generated if empty string is given at "Please type another file name for output:"
-.pdf
+# Note: We want to keep PDFs in images/ and svg-inkscape/ folders
+# Only ignore PDFs in root directory and chapters/ folder
+main.pdf
+original.pdf
+chapters/*.pdf
 
 ## Bibliography auxiliary files (bibtex/biblatex/biber):
 *.bbl
@@ -38,9 +41,10 @@
 *.synctex(busy)
 *.synctex.gz
 *.synctex.gz(busy)
+*.synctex.gz
 *.pdfsync
 
-## Build tool directories for auxiliary files
+## Build tool directories for auxiliary files:
 # latexrun
 latex.out/
 
@@ -91,15 +95,13 @@ acs-*.bib
 *.?end
 *.[1-9]
 *.[1-9][0-9]
-*.[1-9][0-9][0-9]
-*.[1-9]R
 *.[1-9][0-9]R
+*.[1-9][0-9][0-9]R
 *.[1-9][0-9][0-9]R
 *.eledsec[1-9]
 *.eledsec[1-9]R
-*.eledsec[1-9][0-9]
 *.eledsec[1-9][0-9]R
-*.eledsec[1-9][0-9][0-9]
+*.eledsec[1-9][0-9]R
 *.eledsec[1-9][0-9][0-9]R
 
 # glossaries
@@ -111,7 +113,7 @@ acs-*.bib
 *.glsdefs
 
 # gnuplottex
-*-gnuplottex-*
+*-gnuplottex*
 
 # gregoriotex
 *.gaux
@@ -130,7 +132,7 @@ acs-*.bib
 
 # knitr
 *-concordance.tex
-# TODO Comment the next line if you want to keep your tikz graphics files
+# TODO Comment on next line if you want to keep your tikz graphics files
 *.tikz
 *-tikzDictionary
 
@@ -189,7 +191,7 @@ sympy-plots-for-*.tex/
 
 # pythontex
 *.pytxcode
-pythontex-files-*/
+pythontex-files*/
 
 # tcolorbox
 *.listing
@@ -258,3 +260,8 @@ TSWLatexianTemp*
 # standalone packages
 *.sta
 
+## Bibliography files:
+ref/
+references/
+bibliography/
+myReference/
