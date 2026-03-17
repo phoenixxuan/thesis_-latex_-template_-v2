@@ -1,0 +1,21 @@
+%英文摘要，自行编辑内容
+
+
+
+
+\chapter{ABSTRACT}
+\xiaosi
+Vehicle trajectory prediction is an important supporting component of behavior planning, path planning, and motion control in autonomous driving systems, and its prediction accuracy and stability directly affect driving safety and decision-making reliability. In complex traffic environments, vehicle motion is jointly influenced by dynamic constraints, interactions among traffic participants, road structure, and traffic organization, which leads to significant spatiotemporal correlations and multimodal uncertainty in trajectory evolution. Existing methods still suffer from insufficient modeling of local trajectory continuity under discrete time-step representations, inadequate discrimination of candidate trajectory reliability in multimodal prediction, and strong dependence on high-definition maps. To address these issues, this thesis investigates trajectory prediction methods for both HD map and map-free scenarios.
+
+For HD map scenarios, a Segmented Temporal and Reliability-Aware trajectory prediction network, termed STRANet, is proposed to address the difficulty of modeling local motion continuity and the lack of explicit reliability discrimination among candidate trajectories. The network first normalizes historical trajectories and models multi-vehicle interactions with a graph neural network. In the encoding stage, a segmented temporal module divides the historical sequence into multi-scale continuous segments and combines multi-scale convolutions with self-attention to enhance the representation of local continuous variations and temporal patterns at different scales. In the decoding stage, a two-stage prediction strategy is adopted. Multiple candidate trajectories are first generated, and then a reliability-aware module selects, re-encodes, and refines high-confidence candidates under map constraints. Experimental results on the Argoverse 1 and Argoverse 2 datasets show that STRANet achieves superior performance in terms of average displacement error, final displacement error, and miss rate.
+
+For map-free scenarios, a Spatio-Temporal Interaction Fusion Network, termed STIFNet, is proposed to address the expansion of the prediction solution space, insufficient static constraints, and limited generalization caused by the absence of structured map priors. The network relies only on historical trajectories and jointly models spatial interactions and temporal dynamics through a spatio-temporal interaction fusion mechanism. In the multimodal generation stage, an anchor-guided decoder is introduced to organize endpoint candidates in a structured manner and to guide trajectory generation with anchor priors and interaction features, thereby constraining the multimodal solution space and improving prediction stability. Experimental results on the Argoverse 1 and HighD datasets show that STIFNet achieves strong prediction accuracy and reliability under map-free settings, while approaching the performance of some map-based methods.
+The results demonstrate that constructing differentiated trajectory prediction models for different map prior conditions can effectively improve prediction accuracy, stability, and scenario adaptability in complex traffic environments, and can provide methodological support and experimental evidence for safe decision-making in autonomous driving systems.
+\\
+
+\noindent\textbf{Keywords:} 
+\begin{minipage}[t]{0.85\linewidth}
+	vehicle trajectory prediction, autonomous driving, graph neural networks, spatiotemporal modeling, attention mechanism
+\end{minipage}
+
+\clearpage

@@ -1,0 +1,101 @@
+<svg viewBox="0 0 800 500" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <marker id="arrow" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L0,6 L6,3 z" fill="#333" />
+    </marker>
+    <style>
+      .txt { font-family: sans-serif; fill: #333; font-size: 14px; text-anchor: middle; dominant-baseline: middle;}
+      .title { font-size: 18px; font-weight: bold; }
+      .line { fill: none; stroke: #333; stroke-width: 2; marker-end: url(#arrow); }
+      .line-no-arrow { fill: none; stroke: #333; stroke-width: 2; }
+      .dashed { stroke-dasharray: 5,5; stroke: #999; stroke-width: 1.5; fill: none;}
+      
+      /* 颜色方案 */
+      .sigmoid-box { fill: #fdd835; stroke: #fbc02d; stroke-width: 2; rx: 6; } /* 黄色 Sigmoid */
+      .tanh-box { fill: #4fc3f7; stroke: #0288d1; stroke-width: 2; rx: 6; }    /* 蓝色 Tanh */
+      .op-circle { fill: #fff; stroke: #333; stroke-width: 2; }                  /* 运算圆圈 */
+      .cell-frame { fill: #f5f5f5; stroke: #d0d0d0; stroke-width: 2; rx: 20; }
+      
+      .gate-label { font-size: 12px; fill: #666; text-anchor: middle; }
+      .math-symbol { font-size: 18px; font-weight: bold; fill: #333; pointer-events: none;}
+    </style>
+  </defs>
+
+  <rect x="100" y="50" width="620" height="380" class="cell-frame" />
+  <text x="410" y="30" class="txt title">LSTM 单元结构</text>
+
+  <path d="M20,80 L185,80" class="line" /> <text x="40" y="65" class="txt" style="font-size:16px">C<tspan baseline-shift="sub" font-size="10">t-1</tspan></text>
+
+  <circle cx="200" cy="80" r="14" class="op-circle" />
+  <text x="200" y="81" class="txt math-symbol">×</text>
+
+  <path d="M214,80 L386,80" class="line" />
+
+  <circle cx="400" cy="80" r="14" class="op-circle" />
+  <text x="400" y="81" class="txt math-symbol">+</text>
+
+  <path d="M414,80 L780,80" class="line" />
+  <text x="760" y="65" class="txt" style="font-size:16px">C<tspan baseline-shift="sub" font-size="10">t</tspan></text>
+
+  <text x="40" y="390" class="txt" style="font-size:16px">h<tspan baseline-shift="sub" font-size="10">t-1</tspan></text>
+  <text x="120" y="470" class="txt" style="font-size:16px">x<tspan baseline-shift="sub" font-size="10">t</tspan></text>
+
+  <path d="M20,400 L120,400" class="line-no-arrow" />
+  <path d="M120,450 L120,400" class="line-no-arrow" />
+  
+  <path d="M120,400 L560,400" class="line-no-arrow" />
+
+  <path d="M200,400 L200,328" class="line" /> <rect x="180" y="290" width="40" height="35" class="sigmoid-box" />
+  <text x="200" y="308" class="txt math-symbol">σ</text>
+  <text x="200" y="420" class="gate-label">遗忘门</text>
+  <path d="M200,290 L200,97" class="line" />
+
+  <path d="M300,400 L300,328" class="line" />
+  <rect x="280" y="290" width="40" height="35" class="sigmoid-box" />
+  <text x="300" y="308" class="txt math-symbol">σ</text>
+  <text x="350" y="420" class="gate-label">输入门</text>
+
+  <path d="M400,400 L400,328" class="line" />
+  <rect x="380" y="290" width="40" height="35" class="tanh-box" />
+  <text x="400" y="308" class="txt" style="font-size:12px; font-weight:bold;">tanh</text>
+
+  <circle cx="350" cy="200" r="14" class="op-circle" />
+  <text x="350" y="201" class="txt math-symbol">×</text>
+
+  <path d="M300,290 L300,200 L333,200" class="line" />
+  <path d="M400,290 L400,200 L367,200" class="line" />
+  
+  <path d="M350,186 L350,140 L400,140 L400,97" class="line" />
+
+  <path d="M560,400 L560,328" class="line" />
+  <rect x="540" y="290" width="40" height="35" class="sigmoid-box" />
+  <text x="560" y="308" class="txt math-symbol">σ</text>
+  <text x="560" y="420" class="gate-label">输出门</text>
+
+  <path d="M620,80 L620,132" class="line" />
+  
+  <rect x="590" y="135" width="60" height="30" class="tanh-box" />
+  <text x="620" y="151" class="txt" style="font-size:12px; font-weight:bold;">tanh</text>
+
+  <circle cx="620" cy="220" r="14" class="op-circle" />
+  <text x="620" y="221" class="txt math-symbol">×</text>
+
+  <path d="M620,165 L620,203" class="line" />
+  
+  <path d="M560,290 L560,220 L603,220" class="line" />
+
+  <path d="M634,220 L780,220" class="line" />
+  <text x="760" y="205" class="txt" style="font-size:16px">h<tspan baseline-shift="sub" font-size="10">t</tspan></text>
+
+  <g transform="translate(250, 460)">
+      <rect x="0" y="0" width="20" height="20" class="sigmoid-box" />
+      <text x="30" y="11" class="txt" style="text-anchor:start; font-size:12px">Sigmoid</text>
+      
+      <rect x="100" y="0" width="20" height="20" class="tanh-box" />
+      <text x="130" y="11" class="txt" style="text-anchor:start; font-size:12px">Tanh</text>
+      
+      <circle cx="200" cy="10" r="8" class="op-circle" />
+      <text x="220" y="11" class="txt" style="text-anchor:start; font-size:12px">逐点运算</text>
+  </g>
+
+</svg>
