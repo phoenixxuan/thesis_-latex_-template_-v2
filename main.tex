@@ -1,4 +1,3 @@
-% !TEX program = xelatex
 % !TEX root = main.tex
 
 
@@ -7,14 +6,8 @@
 
 \documentclass[UTF8,twoside,zihao=-4,AutoFakeBold,scheme=chinese,openany]{ctexbook}
 \usepackage{graphicx}
+% \usepackage{gbt7714}
 % 输入配置文件，例如调用的宏包（公式，插图等）
-% \usepackage{float}                  % 图片浮动位置
-% \usepackage{subfig}                 % 子图包，不要与{subfigure}混用，{subfig}较新
-% \usepackage{overpic}                % 叭啦叭啦，与图片排版相关
-\usepackage{svg}
-\svgsetup{
-    inkscapelatex = false                 % 一定程度上修复导入后图片文字溢出几何图形的问题
-}
 
 \input{latex_settings/custom-chinese}
 
@@ -22,15 +15,18 @@
 %取消章节编号
 \makeatletter
 \newcommand\specialsectioning{
-	\setcounter{secnumdepth}{-2}
+    \setcounter{secnumdepth}{-2}
 }
 \makeatother
 
-
+%禁止目录类命令使用 \cleardoublepage
+\makeatletter
+\let\cleardoublepage\clearpage
+\makeatother
 
 
 \begin{document}
-	
+    
 % 封面页及扉页
 \pagestyle{empty}
 \input{chapters/coverpage}
@@ -92,8 +88,8 @@
 \clearpage
 
 %% 开始章节写作,chapter后面开始编号，显示特定页眉页脚
-\pagenumbering{arabic}
 \mainmatter
+\pagenumbering{arabic}
 
 %正文页眉避免英文全部大写
 \renewcommand\thechapter{\arabic{chapter}}
