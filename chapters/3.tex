@@ -19,18 +19,15 @@
 \section{STRANet网络设计}
 \subsection{整体架构}
 STRANet的总体架构如图\ref{fig:architecture}所示，采用编码器解码器框架进行轨迹预测。首先利用异构多层感知机将车辆历史轨迹数据和高精地图信息投影至高维隐空间，分别构建包含瞬时运动状态的车辆节点特征、表征相对位姿关系的交互边特征以及反映道路网络约束的地图特征。接着，编码器通过车辆间交叉注意力机制（Agent-Agent CrossAttn）聚合车辆间空间交互特征，将邻域车辆影响纳入时空表征。这个步骤将不同车辆的相互影响纳入考虑，增强空间关系的建模能力。随后，通过分段时序模块，每辆车的时序特征被单独提取，该模块捕捉每辆车的运动轨迹的时间依赖性，并显式地建模局部连续性。
-
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[width=\textwidth]{images/STRNet2.pdf}
+  \bicaption{\wuhao STRANet网络架构}{\wuhao Architecture of STRANet}
+  \label{fig:architecture}
+\end{figure}
 在提取时空特征后，进一步引入地图特征，通过车辆场景交叉注意力机制（Agent-Scene CrossAttn）将车辆的时空特征与地图特征进行融合，使模型同时考虑动态的车辆交互和静态的道路约束，获得更加全面的时空表示。接下来，边嵌入Transformer（Edge-embed Transformer）进一步整合历史轨迹与场景约束，输出全局时空特征。
 
 解码器执行两阶段预测：第一阶段，基准预测模块基于全局时空特征生成多模态基准轨迹；第二阶段，可靠性感知模块对候选轨迹进行可靠性评估，筛选高置信度候选并经重编码模块映射为轨迹先验，与地图特征及全局时空特征交互后，通过多层感知机输出最终预测结果。
-
-\begin{figure}[!htbp]
-    \centering
-    \includegraphics[width=\textwidth]{images/STRNet.pdf}
-    \bicaption{\wuhao STRANet网络架构}{\wuhao STRANet architecture.}
-    \label{fig:architecture}
-\end{figure}
-
 
 \subsection{分段时序模块}
 在传统的轨迹预测方法中，尤其是基于自注意力机制的模型，通常将时序数据视为一系列离散的时间点，通过计算每一对时间点之间的关系来捕捉全局依赖。然而，轨迹数据的本质是连续的，相邻时间点间的运动状态呈现强相关性。标准的自注意力机制基于每两帧之间的关系进行建模，这种方式主要关注单帧之间的变化，而忽略了连续时间段之间的特征和模式。对于轨迹预测问题而言，仅仅关注单帧之间的关系不足以充分捕捉轨迹数据的局部连续性特征。轨迹的连续性通常表现为相邻时间点之间的平滑过渡和较强的依赖性，而这类信息需通过对连续序列的观察获得，而非单一帧与帧之间的关系。
@@ -39,18 +36,18 @@ STRANet的总体架构如图\ref{fig:architecture}所示，采用编码器解码
 
 \begin{figure}[!htbp]
     \centering
-    \includegraphics[width=\columnwidth]{images/sca.png}
+    \includegraphics[width=\columnwidth]{images/sca.pdf}
     \bicaption{\wuhao 分段注意力模块}{\wuhao Segmented Attention Module.}
     \label{fig:sca}
 \end{figure}
 
-SCA 通过将轨迹数据沿时间维度划分为多个连续时序片段，使模型专注于连续时序片段的特征提取。车辆—车辆交叉注意力输出的空间特征 \( \mathbf{F}_{\text{space}} \) 沿时间维度划分为 \( S \) 个连续的时序片段，每个片段包含 \( L \) 帧数据，
-在每个时序片段内，通过多尺度卷积操作提取局部的交互信息和连续性模式。多尺度卷积从不同尺度捕捉轨迹细节，使网络在多个层次理解相邻时间点间的关系。卷积操作的核心作用是提取轨迹局部特征，尤其是连续的运动模式和空间变化。卷积后特征通过特征融合模块的注意力池化来进一步增强特征表示。注意力池化根据特征重要性赋予权重，使网络关注对轨迹预测贡献较大的部分。特征池化操作帮助网络聚焦于与目标预测最相关的特征，从而提高预测精度。片段级别的特征经过多头自注意力机制进一步处理。多头自注意力机制使网络在多个子空间并行捕捉不同时序依赖，全面理解时序数据的复杂依赖结构，而非仅关注局部依赖。各头关注输入数据的不同方面，从多角度对轨迹时序模式建模，提高模型表现力与鲁棒性。为增强特征表示，经过多头自注意力机制处理后的特征会通过残差连接进行优化。残差连接的引入确保信息在网络中更有效地流动，缓解深层网络中可能出现的梯度消失问题。通过这种连接，网络保留更多原始信息，并确保特征重塑过程中的稳定性。通过多个SCA模块的堆叠，模型在不同时间尺度上捕捉丰富的时序信息。各SCA模块以不同片段长度处理时序数据，捕捉局部与全局时序依赖的不同层次。最终，经过所有SCA模块的处理后进行特征聚合，对来自最后一个SCA的输出 \(\mathbf{F}_{\text{sca}}\) 使用带有分类标记的自注意力机制对所有时间步的信息进行汇聚，从而将所有时间步的信息整合在一起。具体过程如下所示：
-首先，将 \(\mathbf{F}_{\text{sca}}\) 和分类标记 \(\mathbf{f}_{\text{cls}}\) 拼接，得到扩展的特征表示 \(\mathbf{F}_{\text{aug}}\)：
+SCA通过将轨迹数据沿时间维度划分为多个连续时序片段，使模型专注于连续时序片段的特征提取。车辆—车辆交叉注意力输出的空间特征\( \mathbf{F}_{\text{space}} \)沿时间维度划分为\( S \)个连续的时序片段，每个片段包含\( L \)帧数据，
+在每个时序片段内，通过多尺度卷积操作提取局部的交互信息和连续性模式。多尺度卷积从不同尺度捕捉轨迹细节，使网络在多个层次理解相邻时间点间的关系。卷积操作的核心作用是提取轨迹局部特征，尤其是连续的运动模式和空间变化。卷积后特征通过特征融合模块的注意力池化来进一步增强特征表示。注意力池化根据特征重要性赋予权重，使网络关注对轨迹预测贡献较大的部分。特征池化操作帮助网络聚焦于与目标预测最相关的特征，从而提高预测精度。片段级别的特征经过多头自注意力机制进一步处理。多头自注意力机制使网络在多个子空间并行捕捉不同时序依赖，全面理解时序数据的复杂依赖结构，而非仅关注局部依赖。各头关注输入数据的不同方面，从多角度对轨迹时序模式建模，提高模型表现力与鲁棒性。为增强特征表示，经过多头自注意力机制处理后的特征会通过残差连接进行优化。残差连接的引入确保信息在网络中更有效地流动，缓解深层网络中可能出现的梯度消失问题。通过这种连接，网络保留更多原始信息，并确保特征重塑过程中的稳定性。通过多个SCA模块的堆叠，模型在不同时间尺度上捕捉丰富的时序信息。各SCA模块以不同片段长度处理时序数据，捕捉局部与全局时序依赖的不同层次。最终，经过所有SCA模块的处理后进行特征聚合，对来自最后一个SCA的输出\(\mathbf{F}_{\text{sca}}\)使用带有分类标记的自注意力机制对所有时间步的信息进行汇聚，从而将所有时间步的信息整合在一起。具体过程如下所示：
+首先，将\(\mathbf{F}_{\text{sca}}\)和分类标记\(\mathbf{f}_{\text{cls}}\)拼接，得到扩展的特征表示\(\mathbf{F}_{\text{aug}}\)：
 \begin{equation}
 \mathbf{F}_{\text{aug}} = \left[\mathbf{F}_{\text{sca}},\,\mathbf{f}_{\text{cls}}\right].
 \end{equation}
-经可学习的权重矩阵 \(\mathbf{W}^{Q}\)、\(\mathbf{W}^{K}\) 和 \(\mathbf{W}^{V}\) 线性变换，计算查询、键和值：
+经可学习的权重矩阵\(\mathbf{W}^{Q}\)、\(\mathbf{W}^{K}\)和\(\mathbf{W}^{V}\)线性变换，计算查询、键和值：
 \begin{equation}
 \mathbf{Q} = \mathbf{F}_{\text{aug}} \mathbf{W}^{Q},\qquad
 \mathbf{K} = \mathbf{F}_{\text{aug}} \mathbf{W}^{K},\qquad
@@ -60,252 +57,240 @@ SCA 通过将轨迹数据沿时间维度划分为多个连续时序片段，使�
 \begin{equation}
 \mathbf{F}_{\text{attn}} = \mathrm{Softmax}\left( \frac{\mathbf{Q}\mathbf{K}^{\top}}{\sqrt{d_k}} \right)\mathbf{V}.
 \end{equation}
-其中 \(d_k\) 为键向量维度，用于缩放点积结果以稳定梯度。从注意力输出中提取分类标记对应的聚合结果，获得最终特征 \(\mathbf{F}_{\text{agent}}\)。该特征综合全时间步信息，作为解码器输入生成轨迹预测结果。
+其中\(d_k\)为键向量维度，用于缩放点积结果以稳定梯度。从注意力输出中提取分类标记对应的聚合结果，获得最终特征\(\mathbf{F}_{\text{agent}}\)。该特征综合全时间步信息，作为解码器输入生成轨迹预测结果。
 
 \subsection{可靠性感知模块}
 为提升多模态轨迹预测在复杂交通场景下的可靠性，解码阶段引入可靠性感知模块，采用两阶段预测策略。第一阶段基于编码器输出的联合全局时空特征生成多条粗粒度候选轨迹；第二阶段对候选轨迹进行可靠性评估与筛选，仅利用可靠候选作为先验参与后续细化，从而降低不可靠候选对最终预测的干扰。
 
-第一阶段的基准预测模块以联合全局时空特征 \(\mathbf{F}_{\text{joint}}\) 为输入，通过多层感知机回归得到多模态基准轨迹：
+第一阶段的基准预测模块以联合全局时空特征\(\mathbf{F}_{\text{joint}}\)为输入，通过多层感知机回归得到多模态基准轨迹：
 \begin{equation}
 \hat{\mathbf{Y}}_{\text{base}}=\mathrm{MLP}\!\left(\mathbf{F}_{\text{joint}}\right).
 \end{equation}
-该阶段生成的 \(\hat{\mathbf{Y}}_{\text{base}}\) 主要依赖历史时空交互特征完成粗预测，尚未显式区分不同候选轨迹的稳定性差异，需要进一步的可靠性评估以引导后续细化。
+该阶段生成的\(\hat{\mathbf{Y}}_{\text{base}}\)主要依赖历史时空交互特征完成粗预测，尚未显式区分不同候选轨迹的稳定性差异，需要进一步的可靠性评估以引导后续细化。
 
-针对第一阶段输出的 \(K\) 条候选轨迹，设计可靠性感知筛选策略，对各车辆候选终点一致性进行判别，并生成二值可靠性标记。该策略的具体流程如下：
-
-\begin{enumerate}
-  \item 终点均值计算：对第 \(i\) 个车辆的 \(K\) 条候选轨迹终点集合 \(\left\{\mathbf{P}_{i,j}^{\,T_h+T_f}\right\}_{j=1}^{K}\) 求均值，得到终点均值
+针对第一阶段输出的\(K\)条候选轨迹，设计可靠性感知筛选策略，对各车辆候选终点一致性进行判别，并生成二值可靠性标记。该策略的具体流程如下：
+  (1)终点均值计算：对第\(i\)个车辆的\(K\)条候选轨迹终点集合\(\left\{\mathbf{P}_{i,j}^{\,T_h+T_f}\right\}_{j=1}^{K}\)求均值，得到终点均值
   \begin{equation}
   \bar{\mathbf{P}}_{i}=\frac{1}{K}\sum_{j=1}^{K}\mathbf{P}_{i,j}^{\,T_h+T_f}.
   \end{equation}
-  其中，\(\mathbf{P}_{i,j}^{\,T_h+T_f}\) 表示第 \(i\) 个车辆第 \(j\) 条候选轨迹在预测终点时刻 \(T_h+T_f\) 的位置。该步骤反映候选终点的集中趋势，为一致性度量提供参考中心。
+  其中，\(\mathbf{P}_{i,j}^{\,T_h+T_f}\)表示第\(i\)个车辆第\(j\)条候选轨迹在预测终点时刻\(T_h+T_f\)的位置。该步骤反映候选终点的集中趋势，为一致性度量提供参考中心。
 
-  \item 速度自适应阈值构造：基于车辆在观测末端的平均速度 \(\mathbf{v}_i\) 构造自适应阈值
+  (2)速度自适应阈值构造：基于车辆在观测末端的平均速度\(\mathbf{v}_i\)构造自适应阈值
   \begin{equation}
   \tau_{i}=\alpha\left\|\mathbf{v}_{i}\right\|_2,
   \end{equation}
-  其中 \(\alpha\) 为速度缩放系数，\(\|\cdot\|_2\) 表示二范数。该阈值随运动强度自适应变化：速度较大时允许更大的终点离散范围，避免对高速场景过度约束；速度较小时阈值相应减小，提高对终点聚合性的判别敏感度。
+  其中\(\alpha\)为速度缩放系数，\(\|\cdot\|_2\)表示二范数。该阈值随运动强度自适应变化：速度较大时允许更大的终点离散范围，避免对高速场景过度约束；速度较小时阈值相应减小，提高对终点聚合性的判别敏感度。
 
-  \item 一致性统计与可靠性判定：统计落入以 \(\bar{\mathbf{P}}_{i}\) 为中心、半径为 \(\tau_i\) 的邻域内的终点数量
+  (3)一致性统计与可靠性判定：统计落入以\(\bar{\mathbf{P}}_{i}\)为中心、半径为\(\tau_i\)的邻域内的终点数量
   \begin{equation}
   c_{i}=\sum_{j=1}^{K}\mathbb{I}\!\left(\left\|\mathbf{P}_{i,j}^{\,T_h+T_f}-\bar{\mathbf{P}}_{i}\right\|_2\le \tau_{i}\right),
   \end{equation}
-  并与门限 \(\lambda\) 比较得到可靠性标记
+  并与门限\(\lambda\)比较得到可靠性标记
   \begin{equation}
   m_i=\mathbb{I}(c_{i}\ge \lambda).
   \end{equation}
-  其中，\(\mathbb{I}(\cdot)\) 为示性函数，当括号内条件成立时取 1，否则取 0；\(m_i\) 表示第 \(i\) 个车辆对应候选集合的可靠性标记。当 \(c_i\ge \lambda\) 时，候选终点具有足够的一致性，候选集更可能处于合理的多模态分布附近；反之则候选集分散程度较高，直接用于细化可能引入噪声先验。
-\end{enumerate}
+  其中，\(\mathbb{I}(\cdot)\)为示性函数，当括号内条件成立时取1，否则取0；\(m_i\)表示第\(i\)个车辆对应候选集合的可靠性标记。当\(c_i\ge \lambda\)时，候选终点具有足够的一致性，候选集更可能处于合理的多模态分布附近；反之则候选集分散程度较高，直接用于细化可能引入噪声先验。
 
-在获得可靠性掩码 \(\mathbf{m}=\{m_i\}\) 后，仅保留可靠候选轨迹作为先验，通过重编码模块将其映射为轨迹先验特征，同时融合车道特征以注入静态场景约束：
+
+在获得可靠性掩码\(\mathbf{m}=\{m_i\}\)后，仅保留可靠候选轨迹作为先验，通过重编码模块将其映射为轨迹先验特征，同时融合车道特征以注入静态场景约束：
 \begin{equation}
 \mathbf{F}_{\text{reliable}}
 =\mathrm{Re\mbox{-}encoding}\!\left(\mathbf{m}\odot\hat{\mathbf{Y}}_{\text{base}},\,\mathbf{F}_{\text{lane}}\right).
 \end{equation}
-其中，\(\mathbf{m}\odot\hat{\mathbf{Y}}_{\text{base}}\) 表示经可靠性掩码筛选后的基准候选轨迹集合，\(\odot\) 表示逐元素筛选或加权操作，\(\mathbf{F}_{\text{lane}}\) 为车道级地图特征。
+其中，\(\mathbf{m}\odot\hat{\mathbf{Y}}_{\text{base}}\)表示经可靠性掩码筛选后的基准候选轨迹集合，\(\odot\)表示逐元素筛选或加权操作，\(\mathbf{F}_{\text{lane}}\)为车道级地图特征。
 
-采用跨注意力机制实现全局特征与可靠轨迹特征间的信息交互：以全局特征 \(\mathbf{F}_{\text{global}}\) 作为查询，以可靠轨迹特征 \(\mathbf{F}_{\text{reliable}}\) 作为键和值，经 MLP 输出最终的多模态轨迹与其置信度分布：
+采用跨注意力机制实现全局特征与可靠轨迹特征间的信息交互：以全局特征\(\mathbf{F}_{\text{global}}\)作为查询，以可靠轨迹特征\(\mathbf{F}_{\text{reliable}}\)作为键和值，经MLP输出最终的多模态轨迹与其置信度分布：
 \begin{equation}
 \hat{\mathbf{Y}},\,\boldsymbol{\pi}
 =\mathrm{MLP}\!\left(\mathrm{MHA}\!\left(\mathbf{F}_{\text{global}},\,\mathbf{F}_{\text{reliable}},\,\mathbf{F}_{\text{reliable}}\right)\right).
 \end{equation}
-其中，\(\hat{\mathbf{Y}}\) 表示最终预测的多模态轨迹集合，\(\boldsymbol{\pi}\) 表示对应的模态置信度分布。上述两阶段预测与可靠性筛选机制使模型在生成多样化候选的同时，将可靠候选作为先验引入轨迹细化过程，降低预测失效比例，提升整体预测稳定性。
+其中，\(\hat{\mathbf{Y}}\)表示最终预测的多模态轨迹集合，\(\boldsymbol{\pi}\)表示对应的模态置信度分布。上述两阶段预测与可靠性筛选机制使模型在生成多样化候选的同时，将可靠候选作为先验引入轨迹细化过程，降低预测失效比例，提升整体预测稳定性。
 
 \section{实验与分析}
-本节介绍实验设置细节，包括数据集、实施细节与评价指标。通过对比实验分析 STRANet 与主流方法的性能差异，通过消融实验验证分段时序模块与可靠性感知模块的有效性，通过可视化结果展示轨迹预测的合理性。
+本节介绍实验设置细节，包括数据集、实施细节与评价指标。通过对比实验分析STRANet与主流方法的性能差异，通过消融实验验证分段时序模块与可靠性感知模块的有效性，通过可视化结果展示轨迹预测的合理性。
 \subsection{数据集及评价指标}
-为验证 STRANet 在真实城市道路场景中的泛化能力，选取Argoverse 1~\supercite{argoverse1}与Argoverse 2~\supercite{argoverse2}两个公开基准数据集进行评估。两者均面向自动驾驶运动预测任务，提供多车辆历史轨迹与高精地图要素，可用于检验模型在车道约束、交叉口交互及多模态意图等因素共同作用下的预测性能。
+为验证STRANet在真实城市道路场景中的泛化能力，选取Argoverse 1~\supercite{argoverse1}与Argoverse 2~\supercite{argoverse2}两个公开基准数据集进行评估。两者均面向自动驾驶运动预测任务，提供多车辆历史轨迹与高精地图要素，可用于检验模型在车道约束、交叉口交互及多模态意图等因素共同作用下的预测性能。
 
-Argoverse 1数据集采集自美国匹兹堡与迈阿密，包含 323557 个场景。每个场景时长 5 s，任务设定为基于前 2 s 历史观测预测后续 3 s 未来轨迹。该数据集提供配套的高精地图信息，如车道中心线、道路拓扑与交通语义要素等，为模型引入明确的静态结构约束，从而支持在城市道路环境下对车辆运动行为的建模与推断。Argoverse 2 数据集覆盖美国六个城市，包含 250000 个场景，每个场景时长为 11 s。该数据集将预测范围扩展至 6 s，同时提供 5 s 的历史轨迹作为输入。相较于 Argoverse 1，Argoverse 2 在参与体类型与场景构成方面更为丰富：除常见车辆外，还包含公交车、摩托车等动态类别，并引入静止车辆、施工设施等静态类别；同时其地图数据以场景为单位独立提供，包含更全面的道路几何与语义元素。上述差异使得 Argoverse 2 更适合用于评估模型在更长预测范围、更复杂交通参与体组成以及跨城市数据分布条件下的泛化能力。
+Argoverse 1~\supercite{argoverse1}数据集采集自美国匹兹堡与迈阿密，包含323557个场景。每个场景时长5s，任务设定为基于前2s历史观测预测后续3s未来轨迹。该数据集提供配套的高精地图信息，如车道中心线、道路拓扑与交通语义要素等，为模型引入明确的静态结构约束，从而支持在城市道路环境下对车辆运动行为的建模与推断。Argoverse 2~\supercite{argoverse2}数据集覆盖美国六个城市，包含250000个场景，每个场景时长为11s。该数据集将预测范围扩展至6s，同时提供5s的历史轨迹作为输入。相较于Argoverse 1~\supercite{argoverse1}，Argoverse 2~\supercite{argoverse2}在参与体类型与场景构成方面更为丰富：除常见车辆外，还包含公交车、摩托车等动态类别，并引入静止车辆、施工设施等静态类别；同时其地图数据以场景为单位独立提供，包含更全面的道路几何与语义元素。上述差异使得Argoverse 2更适合用于评估模型在更长预测范围、更复杂交通参与体组成以及跨城市数据分布条件下的泛化能力。
 
-为定量评估多模态轨迹预测结果，采用 minADE、minFDE 与 MR 三项指标。设测试集中共有 \(N\) 个样本，预测时域长度为 \(T_f\)，模型为每个样本生成 \(K\) 条候选未来轨迹，第 \(i\) 个样本在时间步 \(t\) 的第 \(k\) 条预测位置与真实位置分别记为 \(\hat{\mathbf{p}}_i^{t,k}\) 与 \(\mathbf{p}_i^t\)，则三项指标定义为：
+为定量评估多模态轨迹预测结果，采用minADE、minFDE与MR三项指标。设测试集中共有\(N\)个样本，预测时域长度为\(T_f\)，模型为每个样本生成\(K\)条候选未来轨迹，第\(i\)个样本在时间步\(t\)的第\(k\)条预测位置与真实位置分别记为\(\hat{\mathbf{p}}_i^{t,k}\)与\(\mathbf{p}_i^t\)，则三项指标定义为：
 \begin{gather}
 \text{minADE} = \min_{k \in \{1, \ldots, K\}} \frac{1}{N T_f} \sum_{i=1}^N \sum_{t=1}^{T_f} \left\| \hat{\mathbf{p}}_i^{t,k} - \mathbf{p}_i^t \right\|_2 \\
 \text{minFDE} = \min_{k \in \{1, \ldots, K\}} \frac{1}{N} \sum_{i=1}^N \left\| \hat{\mathbf{p}}_i^{T_f,k} - \mathbf{p}_i^{T_f} \right\|_2 \\
 \text{MR} = \frac{1}{N} \sum_{i=1}^N \mathbb{I}\left( \min_{k} \left\| \hat{\mathbf{p}}_i^{T_f,k} - \mathbf{p}_i^{T_f} \right\|_2 > 2 \right)
 \end{gather}
 
-其中，minADE 对预测时域内各时间步欧氏距离误差取平均，并在 K 条候选轨迹中选择误差最小者，衡量模型在整个预测区间内的整体拟合能力；minFDE 仅考察最终时间步位移误差，同样取 K 条候选轨迹中的最小值，强调模型对长期终点位置的预测能力。由于轨迹预测具有多模态特性（同一历史观测可能对应多种合理未来），基于 minADE 和 minFDE 的定义可在一定程度上反映模型生成多条候选轨迹时对真实模式的覆盖能力。
+其中，minADE对预测时域内各时间步欧氏距离误差取平均，并在K条候选轨迹中选择误差最小者，衡量模型在整个预测区间内的整体拟合能力；minFDE仅考察最终时间步位移误差，同样取K条候选轨迹中的最小值，强调模型对长期终点位置的预测能力。由于轨迹预测具有多模态特性（同一历史观测可能对应多种合理未来），基于minADE和minFDE的定义可在一定程度上反映模型生成多条候选轨迹时对真实模式的覆盖能力。
 
-MR 用于衡量预测失败比例：若某样本所有候选轨迹在最终时刻终点误差均大于 2 m，则该样本未命中。该指标从可靠性角度补充了位移误差度量，反映模型在复杂交互或强约束场景下产生明显偏离预测的情况。
+MR用于衡量预测失败比例：若某样本所有候选轨迹在最终时刻终点误差均大于2 m，则该样本未命中。该指标从可靠性角度补充了位移误差度量，反映模型在复杂交互或强约束场景下产生明显偏离预测的情况。
 
 \subsection{损失函数}
-STRANet 的损失函数由三个部分组成：基础预测回归损失 (\(\mathcal{L}_{\text{reg}}^{\text{base}}\))、最终预测回归损失 (\(\mathcal{L}_{\text{reg}}^{\text{final}}\)) 和多模态置信度分类损失 (\(\mathcal{L}_{\text{cls}}\))。
+STRANet的损失函数由三个部分组成：基础预测回归损失(\(\mathcal{L}_{\text{reg}}^{\text{base}}\))、最终预测回归损失(\(\mathcal{L}_{\text{reg}}^{\text{final}}\))和多模态置信度分类损失(\(\mathcal{L}_{\text{cls}}\))。
 
-\(\mathcal{L}_{\text{reg}}^{\text{base}}\) 采用负对数似然损失来监督基础轨迹预测：
+\(\mathcal{L}_{\text{reg}}^{\text{base}}\)采用负对数似然损失来监督基础轨迹预测：
 \begin{equation}
 \mathcal{L}_{\text{reg}}^{\text{base}} = -\frac{1}{N T_f} \sum_{i=1}^{N} \sum_{t=1}^{T_f} \log \mathcal{N}\!\left(\mathbf{y}_i^t \mid \hat{\boldsymbol{\mu}}_i^{t,\text{base}},\, \hat{\boldsymbol{\sigma}}_i^{t,\text{base}} \right).
 \end{equation}
-其中，\(\mathcal{N}\) 表示高斯分布，\(\mathbf{y}_i^t\) 为第 \(i\) 个车辆在时间步 \(t\) 的真实位置，\(\hat{\boldsymbol{\mu}}_i^{t,\text{base}}\) 和 \(\hat{\boldsymbol{\sigma}}_i^{t,\text{base}}\) 分别为基础预测解码器给出的均值向量和标准差向量。
+其中，\(\mathcal{N}\)表示高斯分布，\(\mathbf{y}_i^t\)为第\(i\)个车辆在时间步\(t\)的真实位置，\(\hat{\boldsymbol{\mu}}_i^{t,\text{base}}\)和\(\hat{\boldsymbol{\sigma}}_i^{t,\text{base}}\)分别为基础预测解码器给出的均值向量和标准差向量。
 
-\(\mathcal{L}_{\text{reg}}^{\text{final}}\) 采用负对数似然损失来优化最终预测的分布：
+\(\mathcal{L}_{\text{reg}}^{\text{final}}\)采用负对数似然损失来优化最终预测的分布：
 \begin{equation}
 \mathcal{L}_{\text{reg}}^{\text{final}} = -\frac{1}{N T_f} \sum_{i=1}^{N} \sum_{t=1}^{T_f} \log \mathcal{N}\!\left(\mathbf{y}_i^t \mid \hat{\boldsymbol{\mu}}_i^{t,\text{final}},\, \hat{\boldsymbol{\sigma}}_i^{t,\text{final}} \right).
 \end{equation}
-与基础预测相同，\(\hat{\boldsymbol{\mu}}_i^{t,\text{final}}\) 和 \(\hat{\boldsymbol{\sigma}}_i^{t,\text{final}}\) 分别是最终预测的均值向量和标准差向量，表示模型在预测过程中对未来轨迹的最终估计。
+与基础预测相同，\(\hat{\boldsymbol{\mu}}_i^{t,\text{final}}\)和\(\hat{\boldsymbol{\sigma}}_i^{t,\text{final}}\)分别是最终预测的均值向量和标准差向量，表示模型在预测过程中对未来轨迹的最终估计。
 
-\(\mathcal{L}_{\text{cls}}\) 使用交叉熵损失来优化 \(K\) 个多模态假设的置信度，确保置信度值构成有效的概率分布：
+\(\mathcal{L}_{\text{cls}}\)使用交叉熵损失来优化\(K\)个多模态假设的置信度，确保置信度值构成有效的概率分布：
 \begin{equation}
 \mathcal{L}_{\text{cls}} = -\frac{1}{N} \sum_{i=1}^{N} \sum_{k=1}^{K} \mathbb{I}\!\left(k = k^*\right)\log \hat{\pi}_i^k.
 \end{equation}
-其中，\(\mathbb{I}\left(k = k^*\right)\) 是一个指示函数，当第 \(k\) 条预测轨迹最接近真实轨迹时取 1，否则取 0。\(\hat{\pi}_i^k\) 是第 \(k\) 条模态的预测置信度，且满足 \(\sum_{k=1}^{K}\hat{\pi}_i^k = 1\)，即所有模态的置信度之和为 1。
+其中，\(\mathbb{I}\left(k = k^*\right)\)是一个指示函数，当第\(k\)条预测轨迹最接近真实轨迹时取1，否则取0。\(\hat{\pi}_i^k\)是第\(k\)条模态的预测置信度，且满足\(\sum_{k=1}^{K}\hat{\pi}_i^k = 1\)，即所有模态的置信度之和为1。
 
 最终总损失函数为：
 \begin{equation}
 \mathcal{L} = \alpha \mathcal{L}_{\text{reg}}^{\text{base}} + \beta \mathcal{L}_{\text{reg}}^{\text{final}} + \gamma \mathcal{L}_{\text{cls}}.
 \end{equation}
-其中，\(N\) 为车辆数量，\(T_f\) 为预测时长，\(\mathbf{y}_i^t\) 为第 \(i\) 个车辆在时间步 \(t\) 的真实位置，\(\hat{\boldsymbol{\mu}}_i^{t,\text{base}}\) 和 \(\hat{\boldsymbol{\sigma}}_i^{t,\text{base}}\) 是基础解码器预测的均值和标准差，\(\hat{\boldsymbol{\mu}}_i^{t,\text{final}}\) 和 \(\hat{\boldsymbol{\sigma}}_i^{t,\text{final}}\) 是最终预测的均值和标准差，\(k^*\) 是最接近真实轨迹的预测模态索引，\(\hat{\pi}_i^k\) 是第 \(k\) 条模态的预测置信度，\(\alpha, \beta, \gamma\) 是损失函数中各部分的权重系数。
+其中，\(N\)为车辆数量，\(T_f\)为预测时长，\(\mathbf{y}_i^t\)为第\(i\)个车辆在时间步\(t\)的真实位置，\(\hat{\boldsymbol{\mu}}_i^{t,\text{base}}\)和\(\hat{\boldsymbol{\sigma}}_i^{t,\text{base}}\)是基础解码器预测的均值和标准差，\(\hat{\boldsymbol{\mu}}_i^{t,\text{final}}\)和\(\hat{\boldsymbol{\sigma}}_i^{t,\text{final}}\)是最终预测的均值和标准差，\(k^*\)是最接近真实轨迹的预测模态索引，\(\hat{\pi}_i^k\)是第\(k\)条模态的预测置信度，\(\alpha, \beta, \gamma\)是损失函数中各部分的权重系数。
 
 \subsection{实验环境与设置}
-所有实验均在 Ubuntu 20.04 系统上进行，使用 Python 3.10.15 版本。硬件配置包括一台配备 Intel i9-10920X CPU、Nvidia RTX 3090 GPU 和 64 GB 内存的计算机。
+所有实验均在Ubuntu 20.04系统上进行，使用Python 3.10.15版本。硬件配置包括一台配备Intel i9-10920X CPU、Nvidia RTX 3090 GPU和64 GB内存的计算机。
 
-实验中，多模态预测候选轨迹数 \(K\) 设为 6，即每个目标车辆生成 6 条候选未来轨迹以表征行为不确定性，使用多头注意力机制并设定注意力头数为 8。在分段时序模块中，采用了四个卷积层，卷积核大小分别为 \{2, 3, 4, 5\}。分段时序模块包括 5 个 SCA 子模块，分别对应的片段长度为 \{2, 3, 4, 5, 7\} 帧。边嵌入的 Transformer 模块由 4 层组成。对于可靠性感知过滤算法，速度缩放因子设置为 0.5。
+实验中，多模态预测候选轨迹数$K$设为6，即每个目标车辆生成6条候选未来轨迹以表征行为不确定性，使用多头注意力机制并设定注意力头数为8。在分段时序模块中，采用了四个卷积层，卷积核大小分别为\{2,3,4,5\}。分段时序模块包括5个SCA子模块，分别对应的片段长度为\{2,3,4,5,7\}帧。边嵌入的Transformer模块由4层组成。对于可靠性感知过滤算法，速度缩放因子设置为0.5。
 
-模型训练 64 个周期，使用 Adam 优化器，批次大小为 64，初始学习率 0.001，权重衰减系数 0.01。损失函数中的权重系数 \(\alpha\)、\(\beta\) 和 \(\gamma\) 分别设置为 0.6、0.2 和 0.2。
+模型训练64个周期，使用Adam优化器，批次大小为64，初始学习率0.001，权重衰减系数0.01。损失函数中的权重系数\(\alpha\)、\(\beta\)和\(\gamma\)分别设置为0.6、0.2和0.2。
 
 \subsection{实验结果分析}
 \subsubsection{对比实验}
-为验证 STRANet 有效性，在 Argoverse 1 与 Argoverse 2 数据集上与代表性轨迹预测方法进行对比实验。对比方法涵盖四类：基于图卷积的 LaneGCN~\supercite{liang2020learning}，基于层次化特征的 THOMAS~\supercite{gilles2022thomas}、HiVT~\supercite{zhou2022hivt} 与 LAformer~\supercite{liu2024laformer}，基于多阶段解码的 ADAPT~\supercite{aydemir2023adapt} 与 DGFNet~\supercite{xin2025multiagent}，以及基于注意力机制的 GANet~\supercite{wang2023ganet} 与 HPNet~\supercite{tang2024hpnet}。
-LaneGCN~\supercite{liang2020learning} 采用矢量地图构建车道图，通过车道级图卷积增强模型对车道拓扑与长时依赖的建模能力。THOMAS~\supercite{gilles2022thomas}、HiVT~\supercite{zhou2022hivt} 与 LAformer~\supercite{liu2024laformer} 采用层次化策略提取轨迹特征，其中 THOMAS 通过分层注意力机制逐步聚合场景上下文与运动信息，强化多主体交互建模；HiVT 设计局部到全局的两级 Transformer 结构；LAformer 引入历史注意力机制挖掘预测轨迹间关联。ADAPT~\supercite{aydemir2023adapt} 与 DGFNet~\supercite{xin2025multiagent} 采用多阶段解码框架，ADAPT 先预测终点再生成完整轨迹，DGFNet 通过困难样本引导的特征优化机制增强模型对复杂场景的判别能力。GANet~\supercite{wang2023ganet} 与 HPNet~\supercite{tang2024hpnet} 基于注意力机制建模，其中 GANet 利用目标区域感知与注意力聚合机制提升终点建模能力，HPNet 则引入模式注意力模块增强多模态覆盖能力。Argoverse 2 对比中引入的 HPTR~\supercite{zhang2023real} 为基于 Transformer 的层次化轨迹预测框架，通过分层编码历史运动与交互关系提升长期预测性能。
+为验证STRANet有效性，在Argoverse1与Argoverse2数据集上与代表性轨迹预测方法进行对比实验。对比方法涵盖四类：基于图卷积的LaneGCN~\supercite{liang2020learning}，基于层次化特征的THOMAS~\supercite{gilles2022thomas}、HiVT~\supercite{zhou2022hivt}与LAformer~\supercite{liu2024laformer}，基于多阶段解码的ADAPT~\supercite{aydemir2023adapt}与DGFNet~\supercite{xin2025multiagent}，以及基于注意力机制的GANet~\supercite{wang2023ganet}与HPNet~\supercite{tang2024hpnet}。
+LaneGCN~\supercite{liang2020learning}采用矢量地图构建车道图，通过车道级图卷积增强模型对车道拓扑与长时依赖的建模能力。THOMAS~\supercite{gilles2022thomas}、HiVT~\supercite{zhou2022hivt}与LAformer~\supercite{liu2024laformer}采用层次化策略提取轨迹特征，其中THOMAS通过分层注意力机制逐步聚合场景上下文与运动信息，强化多主体交互建模；HiVT设计局部到全局的两级Transformer结构；LAformer引入历史注意力机制挖掘预测轨迹间关联。ADAPT~\supercite{aydemir2023adapt}与DGFNet~\supercite{xin2025multiagent}采用多阶段解码框架，ADAPT先预测终点再生成完整轨迹，DGFNet通过困难样本引导的特征优化机制增强模型对复杂场景的判别能力。GANet~\supercite{wang2023ganet}与HPNet~\supercite{tang2024hpnet}基于注意力机制建模，其中GANet利用目标区域感知与注意力聚合机制提升终点建模能力，HPNet则引入模式注意力模块增强多模态覆盖能力。Argoverse2对比中引入的HPTR~\supercite{zhang2023real}为基于Transformer的层次化轨迹预测框架，通过分层编码历史运动与交互关系提升长期预测性能。
 
-预测结果分为单候选轨迹预测和多候选轨迹预测，采用候选轨迹条数 \(K\in\{1,6\}\) 的两种设置。其中，\(K=1\) 表示每个样本仅输出 1 条预测轨迹，用于衡量单模态设定下的拟合能力；\(K=6\) 表示每个样本输出 6 条候选预测轨迹，并在评测时取与真实轨迹误差最小的候选进行统计，用于反映多模态候选集对真实行为模式的覆盖能力。MR 指标从失效样本比例的角度补充衡量预测可靠性。
+预测结果分为单候选轨迹预测和多候选轨迹预测，采用候选轨迹条数\(K\in\{1,6\}\)的两种设置。其中，\(K=1\)表示每个样本仅输出1条预测轨迹，用于衡量单模态设定下的拟合能力；\(K=6\)表示每个样本输出6条候选预测轨迹，并在评测时取与真实轨迹误差最小的候选进行统计，用于反映多模态候选集对真实行为模式的覆盖能力。MR指标从失效样本比例的角度补充衡量预测可靠性。
 
-如表\ref{argoverse1}所示，STRANet 在 Argoverse 1 数据集上取得最优综合性能：$\text{mADE}_1$、$\text{mFDE}_1$、$\text{mADE}_6$ 与 $\text{MR}_6$ 均为最佳，$\text{mFDE}_6$ 略低于 HPNet。与 LaneGCN 相比，STRANet 的 $\text{mADE}_6$ 降低 12.6\%，$\text{mFDE}_6$ 降低 19.1\%，$\text{MR}_6$ 降低 37.5\%。
+如表\ref{argoverse1}所示，STRANet在Argoverse 1数据集上取得最优综合性能：$\text{mADE}_1$、$\text{mFDE}_1$、$\text{mADE}_6$与$\text{MR}_6$均为最佳，$\text{mFDE}_6$略低于HPNet。与LaneGCN相比，STRANet的$\text{mADE}_6$降低12.6\%，$\text{mFDE}_6$降低19.1\%，$\text{MR}_6$降低37.5\%。
 \begin{table}[!htbp]
-\centering
-\bicaption{\wuhao 与现有方法在公开数据集上的比较（Argoverse 1 数据集）}{\wuhao Comparison with existing methods on Argoverse 1 dataset}
-\label{argoverse1}
-\begin{tabular}{@{\extracolsep{\fill}}c c c c c c@{}}
-\toprule
-\textbf{方法} & \textbf{mADE$_1$} & \textbf{mFDE$_1$} & \textbf{mADE$_6$} & \textbf{mFDE$_6$} & \textbf{MR$_6$} \\
-\midrule
-LaneGCN~\supercite{liang2020learning} & 1.70 & 3.76 & 0.87 & 1.36 & 0.16 \\ 
-THOMAS~\supercite{gilles2022thomas}  & 1.67 & 3.59 & 0.94 & 1.44 & \underline{0.10} \\ 
-HiVT~\supercite{zhou2022hivt}  & 1.60 & 3.53 & 0.77 & 1.17 & 0.12 \\ 
-LAformer~\supercite{liu2024laformer}   & 1.55 & 3.45 & 0.77 & 1.16 & 0.12 \\ 
-ADAPT~\supercite{aydemir2023adapt}  & 1.59 & 3.50 & 0.79 & 1.17 & - \\ 
-GANet~\supercite{wang2023ganet}   & 1.59 & 3.46 & 0.81 & 1.16 & 0.12 \\ 
-HPNet~\supercite{tang2024hpnet}   & - & - & 0.76 & \textbf{1.10} & 0.11 \\ 
-DGFNet~\supercite{xin2025multiagent}   & \underline{1.53} & \underline{3.34} & \underline{0.77} & 1.11 & 0.11 \\ 
-STRANet & \textbf{1.51} & \textbf{3.31} & \textbf{0.76} & \underline{1.10} & \textbf{0.10} \\
-\bottomrule
-\end{tabular}
+  \centering
+  \bicaption{\wuhao 与现有方法在公开数据集上的比较（Argoverse 1 数据集）}{\wuhao Comparison with existing methods on Argoverse 1 dataset}
+  \label{argoverse1}
+  \wuhao
+  \begin{tabular}{@{\extracolsep{\fill}}c c c c c c@{}}
+    \toprule
+    \textbf{方法} & \textbf{mADE$_1$} & \textbf{mFDE$_1$} & \textbf{mADE$_6$} & \textbf{mFDE$_6$} & \textbf{MR$_6$} \\
+    \midrule
+    LaneGCN~\supercite{liang2020learning} & 1.70 & 3.76 & 0.87 & 1.36 & 0.16 \\ 
+    THOMAS~\supercite{gilles2022thomas}  & 1.67 & 3.59 & 0.94 & 1.44 & \underline{0.10} \\ 
+    HiVT~\supercite{zhou2022hivt}  & 1.60 & 3.53 & 0.77 & 1.17 & 0.12 \\ 
+    LAformer~\supercite{liu2024laformer}   & 1.55 & 3.45 & 0.77 & 1.16 & 0.12 \\ 
+    ADAPT~\supercite{aydemir2023adapt}  & 1.59 & 3.50 & 0.79 & 1.17 & - \\ 
+    GANet~\supercite{wang2023ganet}   & 1.59 & 3.46 & 0.81 & 1.16 & 0.12 \\ 
+    HPNet~\supercite{tang2024hpnet}   & - & - & 0.76 & \textbf{1.10} & 0.11 \\ 
+    DGFNet~\supercite{xin2025multiagent}   & \underline{1.53} & \underline{3.34} & \underline{0.77} & 1.11 & 0.11 \\ 
+    STRANet & \textbf{1.51} & \textbf{3.31} & \textbf{0.76} & \underline{1.10} & \textbf{0.10} \\
+    \bottomrule
+  \end{tabular}
 \end{table}
 
-如表\ref{argoverse2}所示，STRANet 在长时间预测任务中同样预测最佳，尤其在 mADE 和 MR 指标上保持有较好的表现。STRANet 的优势在于其分段时序模块，有效建模长期时序相关性。与标准的自注意力机制侧重于终点精度不同，STRANet 通过多尺度时序建模实现了更稳定、更一致的轨迹拟合，从而优化了整个轨迹的预测。需要注意的是，终点误差指标 mFDE 对轨迹终点的微小调整敏感；GANet 通过聚焦潜在的目标区域提高了终点精度，但牺牲了轨迹中间部分的一致性。此外，STRANet 在MR上取得了改进，这得益于其可靠性感知过滤模块，该模块有效剔除不可靠的预测。该机制使模型在进行轨迹优化时利用先前可靠的轨迹，从而有效减少预测失败的情况。
-
-
-
+如表\ref{argoverse2}所示，STRANet在长时间预测任务中同样预测最佳，尤其在mADE和MR指标上保持有较好的表现。STRANet的优势在于其分段时序模块，有效建模长期时序相关性。与标准的自注意力机制侧重于终点精度不同，STRANet通过多尺度时序建模实现了更稳定、更一致的轨迹拟合，从而优化了整个轨迹的预测。需要注意的是，终点误差指标mFDE对轨迹终点的微小调整敏感；GANet通过聚焦潜在的目标区域提高了终点精度，但牺牲了轨迹中间部分的一致性。此外，STRANet在MR上取得了改进，这得益于其可靠性感知过滤模块，该模块有效剔除不可靠的预测。该机制使模型在进行轨迹优化时利用先前可靠的轨迹，从而有效减少预测失败的情况。
 
 \begin{table}[!htbp]
-\centering
-\bicaption{\wuhao 与现有方法在Argoverse 2上的比较}{\wuhao Comparison with existing methods on Argoverse 2 dataset}
-\label{argoverse2}
-\begin{tabular}{@{\extracolsep{\fill}}c c c c@{}}
-\toprule
-\textbf{方法} & \textbf{mADE$_6$} & \textbf{mFDE$_6$} & \textbf{MR$_6$} \\
-\midrule
-THOMAS~\supercite{gilles2022thomas}  & 0.88 & 1.51 & 0.20 \\
-HPTR~\supercite{zhang2023real}   & 0.73 & 1.43 & 0.19 \\
-GANet~\supercite{wang2023ganet}   & 0.72 & \textbf{1.34} & 0.17 \\
-DGFNet~\supercite{xin2025multiagent}   & \underline{0.70} & 1.35 & \underline{0.17} \\
-STRANet  & \textbf{0.70} & \underline{1.35} & \textbf{0.16} \\
-\bottomrule
-\end{tabular}
+  \centering
+  \bicaption{\wuhao 与现有方法在Argoverse 2上的比较}{\wuhao Comparison with existing methods on Argoverse 2 dataset}
+  \label{argoverse2}
+  \wuhao
+  \begin{tabular}{@{\extracolsep{\fill}}c c c c@{}}
+    \toprule
+    \textbf{方法} & \textbf{mADE$_6$} & \textbf{mFDE$_6$} & \textbf{MR$_6$} \\
+    \midrule
+    THOMAS~\supercite{gilles2022thomas}  & 0.88 & 1.51 & 0.20 \\
+    HPTR~\supercite{zhang2023real}   & 0.73 & 1.43 & 0.19 \\
+    GANet~\supercite{wang2023ganet}   & 0.72 & \textbf{1.34} & 0.17 \\
+    DGFNet~\supercite{xin2025multiagent}   & \underline{0.70} & 1.35 & \underline{0.17} \\
+    STRANet  & \textbf{0.70} & \underline{1.35} & \textbf{0.16} \\
+    \bottomrule
+  \end{tabular}
 \end{table}
-
-
 \subsubsection{消融实验}
-
-消融实验围绕 STRANet 两项关键设计展开：分段时序模块与可靠性感知模块。其中，分段时序模块进一步涉及 SCA 内多尺度卷积核集合配置以及分段长度集合配置；可靠性感知模块涉及过滤阈值的设置。此外，为验证两项关键模块对整体框架的独立贡献与协同作用，本文在 Argoverse 1 验证集上进行模块级消融对比。各组实验结果分别汇总于表~\ref{tab:ablation_conv_scales} 至表~\ref{tab:ablation_argoverse1}。
-
+消融实验围绕STRANet两项关键设计展开：分段时序模块与可靠性感知模块。其中，分段时序模块进一步涉及SCA内多尺度卷积核集合配置以及分段长度集合配置；可靠性感知模块涉及过滤阈值的设置。此外，为验证两项关键模块对整体框架的独立贡献与协同作用，本文在Argoverse 1验证集上进行模块级消融对比。各组实验结果分别汇总于表~\ref{tab:ablation_conv_scales}至表~\ref{tab:ablation_argoverse1}。
 （1）多尺度卷积核集合的消融分析。
-多尺度卷积核集合消融分析。为分析分段时序模块中多尺度卷积设计的影响，对 SCA 模块内卷积核尺度集合进行消融，结果如表~\ref{tab:ablation_conv_scales} 所示。增加卷积尺度数量并不必然带来性能提升：尺度集合 $\{2,3,4,5\}$ 在三项指标上均最优，相较于$\{2,3\}$，$\text{mFDE}_6$由0.92 降至0.90，$\text{MR}_6$由0.09降至0.07，表明适度多尺度卷积在不同时间跨度表征局部运动变化，提升轨迹拟合与失效控制能力；继续加入更大尺度时指标回退（$\text{mFDE}_6$ 升至0.93、$\text{MR}_6$ 回升至 0.08），说明过多尺度引入冗余特征，有效信息增益不足以抵消额外建模复杂度。
-
+多尺度卷积核集合消融分析。为分析分段时序模块中多尺度卷积设计的影响，对SCA模块内卷积核尺度集合进行消融，结果如表~\ref{tab:ablation_conv_scales}所示。增加卷积尺度数量并不必然带来性能提升：尺度集合$\{2,3,4,5\}$在三项指标上均最优，相较于$\{2,3\}$，$\text{mFDE}_6$由0.92降至0.90，$\text{MR}_6$由0.09降至0.07，表明适度多尺度卷积在不同时间跨度表征局部运动变化，提升轨迹拟合与失效控制能力；继续加入更大尺度时指标回退（$\text{mFDE}_6$升至0.93、$\text{MR}_6$回升至0.08），说明过多尺度引入冗余特征，有效信息增益不足以抵消额外建模复杂度。
 \begin{table}[!htbp]
-\centering
-\bicaption{\wuhao 卷积核集合的消融实验}{\wuhao Ablation study on convolution kernel sets}
-\label{tab:ablation_conv_scales}
-\begin{tabular}{cccc}
-\toprule
-\textbf{卷积核集合} & \textbf{mADE}$_6$ & \textbf{mFDE}$_6$ & \textbf{MR}$_6$  \\
-\midrule
-\{2,3\}         & 0.63          & 0.92          & 0.09         \\
-\{2,3,4\}       & 0.63          & 0.91          & 0.08         \\
-\{2,3,4,5\}     & \textbf{0.62} & \textbf{0.90} & \textbf{0.07} \\
-\{2,3,4,5,6\}   & 0.63          & 0.93          & 0.08         \\
-\{2,3,4,5,6,7\} & 0.63          & 0.93          & 0.08         \\
-\bottomrule
-\end{tabular}
+  \centering
+  \bicaption{\wuhao 卷积核集合的消融实验}{\wuhao Ablation study on convolution kernel sets}
+  \label{tab:ablation_conv_scales}
+  \wuhao
+  \begin{tabular}{cccc}
+    \toprule
+    \textbf{卷积核集合} & \textbf{mADE}$_6$ & \textbf{mFDE}$_6$ & \textbf{MR}$_6$  \\
+    \midrule
+    \{2,3\}         & 0.63          & 0.92          & 0.09         \\
+    \{2,3,4\}       & 0.63          & 0.91          & 0.08         \\
+    \{2,3,4,5\}     & \textbf{0.62} & \textbf{0.90} & \textbf{0.07} \\
+    \{2,3,4,5,6\}   & 0.63          & 0.93          & 0.08         \\
+    \{2,3,4,5,6,7\} & 0.63          & 0.93          & 0.08         \\
+    \bottomrule
+  \end{tabular}
 \end{table}
-
-为分析分段长度集合对分段时序建模的影响，对 SCA 模块分段长度集合进行消融，结果如表~\ref{tab:ablation_segment_sca} 所示。整体趋势与卷积尺度集合一致：分段集合规模增加并不保证性能提升。$\{2,3,4,5,7\}$ 取得最优结果（$\text{mADE}_6=0.62$、$\text{mFDE}_6=0.90$、$\text{MR}_6=0.07$），相较于 $\{2,3\}$，$\text{mADE}_6$ 由 0.64 降至 0.62，$\text{mFDE}_6$ 由 0.94 降至 0.90，说明引入多尺度分段覆盖不同时间分辨率下的运动模式。然而，分段集合包含 6 或 8 时性能下降（$\text{mFDE}_6$ 升至 0.92/0.93，$\text{MR}_6$ 回升至 0.08）：固定总时间步长度下，部分分段组合导致末尾出现短残余片段（如长度为 2 或 4），难以稳定表征连续运动形态，打断时序模式完整性，削弱分段建模对局部连续性特征的提取效果。$\{2,3,4,5,7\}$ 在多尺度覆盖与片段完整性之间形成更合理折中。
-
+为分析分段长度集合对分段时序建模的影响，对SCA模块分段长度集合进行消融，结果如表~\ref{tab:ablation_segment_sca}所示。整体趋势与卷积尺度集合一致：分段集合规模增加并不保证性能提升。$\{2,3,4,5,7\}$取得最优结果（$\text{mADE}_6=0.62$、$\text{mFDE}_6=0.90$、$\text{MR}_6=0.07$），相较于$\{2,3\}$，$\text{mADE}_6$由0.64降至0.62，$\text{mFDE}_6$由0.94降至0.90，说明引入多尺度分段覆盖不同时间分辨率下的运动模式。然而，分段集合包含6或8时性能下降（$\text{mFDE}_6$升至0.92/0.93，$\text{MR}_6$回升至0.08）：固定总时间步长度下，部分分段组合导致末尾出现短残余片段（如长度为2或4），难以稳定表征连续运动形态，打断时序模式完整性，削弱分段建模对局部连续性特征的提取效果。$\{2,3,4,5,7\}$在多尺度覆盖与片段完整性之间形成更合理折中。
 \begin{table}[!htbp]
-\centering
-\bicaption{\wuhao 分段长度集合的消融实验}{\wuhao Ablation study on segment length sets}
-\label{tab:ablation_segment_sca}
-\begin{tabular}{cccc}
-\toprule
-\textbf{分段长度集合} & \textbf{mADE}$_6$ & \textbf{mFDE}$_6$ & \textbf{MR}$_6$ \\
-\midrule
-\{2,3\}           & 0.64          & 0.94          & 0.09         \\
-\{2,3,4\}         & 0.63          & 0.91          & 0.07         \\
-\{2,3,4,5\}       & 0.63          & 0.92          & 0.08         \\
-\{2,3,4,5,6\}     & 0.63          & 0.93          & 0.08         \\
-\{2,3,4,5,7\}     & \textbf{0.62} & \textbf{0.90} & \textbf{0.07} \\
-\{2,3,4,5,6,7\}   & 0.63          & 0.92          & 0.08         \\
-\{2,3,4,5,7,8\}   & 0.64          & 0.93          & 0.08         \\
-\bottomrule
-\end{tabular}
+  \centering
+  \bicaption{\wuhao 分段长度集合的消融实验}{\wuhao Ablation study on segment length sets}
+  \label{tab:ablation_segment_sca}
+  \wuhao
+  \begin{tabular}{cccc}
+    \toprule
+    \textbf{分段长度集合} & \textbf{mADE}$_6$ & \textbf{mFDE}$_6$ & \textbf{MR}$_6$ \\
+    \midrule
+    \{2,3\}           & 0.64          & 0.94          & 0.09         \\
+    \{2,3,4\}         & 0.63          & 0.91          & 0.07         \\
+    \{2,3,4,5\}       & 0.63          & 0.92          & 0.08         \\
+    \{2,3,4,5,6\}     & 0.63          & 0.93          & 0.08         \\
+    \{2,3,4,5,7\}     & \textbf{0.62} & \textbf{0.90} & \textbf{0.07} \\
+    \{2,3,4,5,6,7\}   & 0.63          & 0.92          & 0.08         \\
+    \{2,3,4,5,7,8\}   & 0.64          & 0.93          & 0.08         \\
+    \bottomrule
+  \end{tabular}
 \end{table}
-
-
-为验证可靠性感知过滤策略中门限设定对性能的影响，对过滤阈值进行消融，结果如表~\ref{tab:threshold_experiment} 所示。阈值 0 表示不启用过滤；$K/2$ 表示至少半数候选终点满足一致性约束；$K$ 表示要求所有候选终点均满足一致性约束。实验结果显示，更严格的阈值 $K$ 取得最优指标：与不过滤相比，$\text{mFDE}_6$ 由 0.92 降至 0.90，$\text{MR}_6$ 由 0.08 降至 0.07，表明更严格的一致性筛选更有效剔除噪声候选轨迹，为第二阶段细化提供更可靠的先验信息，降低失效预测比例并改善整体误差。
-
+为验证可靠性感知过滤策略中门限设定对性能的影响，对过滤阈值进行消融，结果如表~\ref{tab:threshold_experiment}所示。阈值0表示不启用过滤；$K/2$表示至少半数候选终点满足一致性约束；$K$表示要求所有候选终点均满足一致性约束。实验结果显示，更严格的阈值$K$取得最优指标：与不过滤相比，$\text{mFDE}_6$由0.92降至0.90，$\text{MR}_6$由0.08降至0.07，表明更严格的一致性筛选更有效剔除噪声候选轨迹，为第二阶段细化提供更可靠的先验信息，降低失效预测比例并改善整体误差。
 \begin{table}[!htbp]
-\centering
-\bicaption{\wuhao 过滤阈值的消融实验}{\wuhao Ablation study on filtering thresholds}
-\label{tab:threshold_experiment}
-\begin{tabular}{cccc}
-\toprule
-\textbf{Threshold} & \textbf{mADE}$_6$ & \textbf{mFDE}$_6$ & \textbf{MR}$_6$ \\
-\midrule
-0     & 0.63 & 0.92 & 0.08 \\
-K/2   & 0.63 & 0.91 & 0.08 \\
-K     & \textbf{0.62} & \textbf{0.90} & \textbf{0.07} \\
-\bottomrule
-\end{tabular}
+  \centering
+  \bicaption{\wuhao 过滤阈值的消融实验}{\wuhao Ablation study on filtering thresholds}
+  \label{tab:threshold_experiment}
+  \wuhao
+  \begin{tabular}{cccc}
+    \toprule
+    \textbf{Threshold} & \textbf{mADE}$_6$ & \textbf{mFDE}$_6$ & \textbf{MR}$_6$ \\
+    \midrule
+    0     & 0.63 & 0.92 & 0.08 \\
+    K/2   & 0.63 & 0.91 & 0.08 \\
+    K     & \textbf{0.62} & \textbf{0.90} & \textbf{0.07} \\
+    \bottomrule
+  \end{tabular}
 \end{table}
-
-
-为验证分段时序模块与可靠性感知模块对整体框架的独立贡献及协同作用，在 Argoverse 1 验证集上进行模块级消融对比，结果如表~\ref{tab:ablation_argoverse1} 所示。表中"$\checkmark$"表示引入对应模块，"-"表示移除对应模块。移除分段时序模块仅保留可靠性感知模块时，性能明显下降，相较完整模型三项指标分别恶化 0.07、0.11 与 0.04，说明分段时序模块对捕获关键时序依赖与提升轨迹拟合精度具有重要作用。保留分段时序模块但移除可靠性感知模块时，模型性能虽优于移除分段时序模块的方案，但仍劣于完整模型，表明不对第一阶段候选轨迹进行可靠性区分，细化阶段将受不可靠候选干扰。分段时序模块提升时序特征表达能力与全时域一致性，可靠性感知模块提升候选先验质量并降低失效预测比例，二者协同使 STRANet 获得最优综合性能。
-
+为验证分段时序模块与可靠性感知模块对整体框架的独立贡献及协同作用，在Argoverse 1验证集上进行模块级消融对比，结果如表~\ref{tab:ablation_argoverse1}所示。表中“$\checkmark$”表示引入对应模块，“-”表示移除对应模块。移除分段时序模块仅保留可靠性感知模块时，性能明显下降，相较完整模型三项指标分别恶化0.07、0.11与0.04，说明分段时序模块对捕获关键时序依赖与提升轨迹拟合精度具有重要作用。保留分段时序模块但移除可靠性感知模块时，模型性能虽优于移除分段时序模块的方案，但仍劣于完整模型，表明不对第一阶段候选轨迹进行可靠性区分，细化阶段将受不可靠候选干扰。分段时序模块提升时序特征表达能力与全时域一致性，可靠性感知模块提升候选先验质量并降低失效预测比例，二者协同使STRANet获得最优综合性能。
 \begin{table}[tb]
-\centering
-\bicaption{\wuhao 模块消融实验}{\wuhao Ablation study on module contributions}
-\label{tab:ablation_argoverse1}
-\begin{tabular}{ccccc}
-\toprule
-\textbf{分段时序模块} & \textbf{可靠性感知模块} & \textbf{mADE}$_6$ & \textbf{mFDE}$_6$ & \textbf{MR}$_6$ \\
-\midrule
-- & \checkmark & 0.69 & 1.01 & 0.11 \\
-\checkmark & - & 0.63 & 0.92 & 0.08 \\
-\checkmark & \checkmark & \textbf{0.62} & \textbf{0.90} & \textbf{0.07} \\
-\bottomrule
-\end{tabular}
+  \centering
+  \bicaption{\wuhao 模块消融实验}{\wuhao Ablation study on module contributions}
+  \label{tab:ablation_argoverse1}
+  \wuhao
+  \begin{tabular}{ccccc}
+    \toprule
+    \textbf{分段时序模块} & \textbf{可靠性感知模块} & \textbf{mADE}$_6$ & \textbf{mFDE}$_6$ & \textbf{MR}$_6$ \\
+    \midrule
+    - & \checkmark & 0.69 & 1.01 & 0.11 \\
+    \checkmark & - & 0.63 & 0.92 & 0.08 \\
+    \checkmark & \checkmark & \textbf{0.62} & \textbf{0.90} & \textbf{0.07} \\
+    \bottomrule
+  \end{tabular}
 \end{table}
 
 \subsubsection{可视化结果}
-对 STRANet 轨迹预测结果进行可视化展示，如图~\ref{qualitive} 所示。图中离散点及连线表示历史轨迹，实线表示真实未来轨迹，五角星标记真实终点，虚线表示模型预测的多模态未来轨迹；目标车辆以红色突出显示，其余交通参与者以蓝色表示。
-\begin{figure}[!htbp]
+对STRANet轨迹预测结果进行可视化展示，如图~\ref{qualitive}所示。图中离散点及连线表示历史轨迹，实线表示真实未来轨迹，五角星标记真实终点，虚线表示模型预测的多模态未来轨迹；目标车辆以红色突出显示，其余交通参与者以蓝色表示。
+\begin{figure}[ht]
     \centering
     \includegraphics[width=0.6\textwidth]{images/qualitive.pdf}
     \bicaption{\wuhao STRANet在argoverse 1上的可视化结果}{\wuhao Visualization of STRANet prediction results on Argoverse 1}
     \label{qualitive}
 \end{figure}
 
-图~\ref{qualitive} 从左到右、从上到下依次展示直行、路口直行、路口转弯与变道四类典型场景。直行与路口直行场景中，STRANet 生成候选轨迹与真实轨迹走向一致，保持纵向运动趋势与车道约束；路口转弯场景中，预测结果覆盖合理转向路径，终点位置与曲率变化与真实轨迹保持较高一致性；变道场景中，多模态轨迹同时覆盖保持车道与执行变道等不同可行行为模式，体现对交通参与者意图不确定性的表达能力。可视化结果表明，STRANet 在不同交通形态与交互复杂度场景中均能生成与场景约束一致的多模态预测轨迹，为后续决策模块提供可用的未来运动先验。
+图~\ref{qualitive}从左到右、从上到下依次展示直行、路口直行、路口转弯与变道四类典型场景。直行与路口直行场景中，STRANet生成候选轨迹与真实轨迹走向一致，保持纵向运动趋势与车道约束；路口转弯场景中，预测结果覆盖合理转向路径，终点位置与曲率变化与真实轨迹保持较高一致性；变道场景中，多模态轨迹同时覆盖保持车道与执行变道等不同可行行为模式，体现对交通参与者意图不确定性的表达能力。可视化结果表明，STRANet在不同交通形态与交互复杂度场景中均能生成与场景约束一致的多模态预测轨迹，为后续决策模块提供可用的未来运动先验。
 \section{本章小结}
 本章提出基于分段时序与可靠性感知的轨迹预测网络STRANet，针对离散时间步建模对局部连续性表征不足、多模态候选轨迹可靠性区分不足两类关键问题，编码阶段通过分段时序模块对历史特征进行多尺度连续片段划分，结合多尺度卷积与多头自注意力增强时序表征能力；解码阶段采用基于可靠性感知模块的两阶段策略，通过端点一致性与速度自适应阈值筛选高置信度候选参与轨迹细化。在Argoverse 1与Argoverse 2数据集上的对比实验、消融实验与可视化分析表明，STRANet在两项基准上均取得具有竞争力的综合性能，分段时序模块提升时序表征质量与全时域一致性，可靠性感知机制降低未命中率并抑制不可靠先验干扰，在直行、路口通行、转弯与变道等典型场景中生成与车道结构和交互约束一致的多模态候选轨迹。
 

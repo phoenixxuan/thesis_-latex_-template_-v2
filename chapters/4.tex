@@ -6,7 +6,7 @@
 \xiaosi
 
 \section{引言}
-STRANet 通过分段时序建模与可靠性感知解码，在有高精地图场景下取得良好预测性能。然而，STRANet依赖高精地图提供的车道几何与拓扑结构等强约束，在地图缺失、施工改道、临时管制及跨区域迁移等工况下，预测性能显著下降。无地图车辆轨迹预测对静态先验依赖较弱、适用场景更广，成为提升系统泛化能力与鲁棒性的关键研究方向。
+STRANet通过分段时序建模与可靠性感知解码，在有高精地图场景下取得良好预测性能。然而，STRANet依赖高精地图提供的车道几何与拓扑结构等强约束，在地图缺失、施工改道、临时管制及跨区域迁移等工况下，预测性能显著下降。无地图车辆轨迹预测对静态先验依赖较弱、适用场景更广，成为提升系统泛化能力与鲁棒性的关键研究方向。
 
 脱离高精地图的结构化约束后，车辆运动轨迹的推断主要依据历史运动状态与多车辆间的动态交互。交互作用不仅体现在空间维度的邻域影响，更包含时间维度的演化规律。现有方法往往侧重于单一时刻的空间关系建模，难以充分捕捉交互行为在时序上的连续变化特征。在真实环境中的复杂动态场景中，交互信息的时空表征不足将直接导致预测轨迹的精度下降。
 
@@ -16,139 +16,143 @@ STRANet 通过分段时序建模与可靠性感知解码，在有高精地图场
 
 \section{网络设计}
 \subsection{整体架构}
-STIFNet 采用编码器—解码器框架实现多模态未来轨迹生成，总体流程如图\ref{fig:stifnet_arch}所示。与依赖高精地图约束的预测方法不同，STIFNet 不显式引入车道中心线、拓扑连接关系与交通语义等结构化地图先验，仅基于多智能体历史轨迹构建交互表征，在解码阶段以端点锚点为结构化先验组织多模态候选，在无地图条件下实现候选分布建模与轨迹细化生成。
+STIFNet采用编码器—解码器框架实现多模态未来轨迹生成，总体流程如图\ref{fig:stifnet_arch}所示。与依赖高精地图约束的预测方法不同，STIFNet不显式引入车道中心线、拓扑连接关系与交通语义等结构化地图先验，仅基于多智能体历史轨迹构建交互表征，在解码阶段以端点锚点为结构化先验组织多模态候选，在无地图条件下实现候选分布建模与轨迹细化生成。
 
-STIFNet 以车辆历史轨迹为输入，经 MLP 映射获得初始时序嵌入。编码器采用分层时空交互建模：首先，并行执行时间维与空间维自注意力，分别建模单车时序依赖与邻域上下文；随后进入交互推理阶段，显式建模时空耦合关系——在空间层面，构建交互图并利用基于边嵌入的 GAT 进行特征聚合，其中边特征融合了相对位置、速度及航向信息，实现对有向边约束的结构化表达；在时间层面，复用第3章提出的 STM，基于交叉注意力对交互增强后的特征进行时序建模，捕捉交互关系随时间的动态演化。最后，通过门控融合机制自适应加权空间与时间交互特征，输出全局交互表征。
+STIFNet以多智能体历史轨迹为输入，并经MLP映射获得初始时序嵌入。编码器采用分层时空建模策略：先并行执行时间维与空间维自注意力，分别提取单车轨迹的时序依赖与同一场景内多车辆的空间上下文，并通过残差融合得历史特征；随后进入时空交互模块，在空间分支中构建车辆交互图并利用边嵌入图注意力（EE-GAT）聚合当前时刻的邻域交互信息，在时间分支中复用第3章提出的STM，对编码后的历史特征进行时序特征提取；最后，通过门控融合机制整合空间交互特征与时间交互特征，得到全局时空交互特征。
 \begin{figure}[!htbp]
     \centering
-    \includegraphics[width=\columnwidth]{images/STIFNet.png}
-    \bicaption{\wuhao STIFNet网络架构}{\wuhao Architecture}
+    \includegraphics[width=\columnwidth]{images/SITFNet3.pdf}
+    \bicaption{\wuhao STIFNet网络架构}{\wuhao Architecture of STIFNet}
     \label{fig:stifnet_arch}
 \end{figure}
 
-解码器采用锚点引导策略（Anchor-Guided Decoder, AGD）：初始化 $K=64$ 个可学习的隐式锚点作为候选端点先验，覆盖潜在意图空间；在全局交互表征约束下，通过注意力机制迭代更新锚点特征。基于更新后的条件特征，解码器利用 MLP 同时回归 $K$ 条未来轨迹及其置信度，并预测锚点偏移量以细化端点。最终，根据置信度筛选前 6 条最优轨迹，形成结构化的多模态预测结果。
+解码器采用锚点引导策略（Anchor-Guided Decoder, AGD）：初始化$K=64$个可学习的锚点作为候选终点先验，以覆盖潜在的轨迹终点；随后以全局时空交互特征和历史特征共同构成解码上下文，并通过锚点间自注意力和锚点车辆交叉注意力得到锚点上下文表示。基于更新后的锚点上下文表示，轨迹解码器生成$K$条预测轨迹并输出对应置信度。
 
 
 \subsection{时空交互模块}
+无地图场景缺乏车道拓扑等结构化先验约束，交互建模需从多车辆动态关系中提取对未来运动具约束性的交互特征。为此，构建时空交互模块：首先由编码器输出目标车辆的历史特征序列；随后在空间分支中引入边嵌入图注意力（Edge-Embedded Graph Attention, EE-GAT），显式利用车辆间相对关系驱动注意力分配，实现关键交互的选择性聚合；在时间分支中，复用第3章提出的分段时序模块（STM）对编码后的轨迹历史特征进行时序建模，以提取与未来预测相关的时间表征；最后通过门控融合机制自适应整合空间交互特征与时间特征，输出统一的交互增强表示。
 
-无地图场景缺乏车道拓扑等结构化先验约束，交互建模需从多车辆动态关系中提取对未来运动具约束性的交互特征。为此，构建时空交互模块：空间层面引入边嵌入图注意力（EE-GAT），显式利用车辆间相对关系驱动注意力分配，实现关键交互的选择性聚合；时间层面采用分段时序模块（Segmented Temporal Module, STM）对轨迹信息进行时序建模，表征交互影响的动态演化；最后通过门控融合机制自适应整合并输出时空特征。
-
-如图\ref{fig:edge_attn}所示，EE-GAT 将相对位移、速度及航向编码为边特征，以边特征主导注意力权重计算，使模型在无地图场景下直接依赖相对关系判定交互强度；同时，在值向量中联合编码邻居车辆语义与边关系语义，兼顾交互决定因素与邻居运动状态。
-
+如图\ref{fig:edge_attn}所示，EE-GAT将相对位移、速度及航向编码为边特征，以边特征主导注意力权重计算，使模型在无地图场景下直接依赖相对关系判定交互强度；同时，在值向量中联合编码邻居车辆语义与边关系语义，兼顾交互决定因素与邻居运动状态。
 \begin{figure}[!htbp]
     \centering
-    \includegraphics[width=0.92\columnwidth]{images/ee-gat.png}
-    \bicaption{\wuhao 边嵌入图注意力的空间交互建模示意}{\wuhao Illustration of edge-embedded graph attention for spatial interaction modeling}
+    \includegraphics[width=0.7\textwidth]{images/ee-gat.pdf}
+    \bicaption{\wuhao 边嵌入图注意力模块示意图}{\wuhao Illustration of edge-embedded graph attention module}
     \label{fig:edge_attn}
 \end{figure}
-
-设时间步 $t$ 的交互图为 $\mathcal{G}^t=(\mathcal{V},\mathcal{E}^t)$，节点 $i\in\mathcal{V}$ 表示车辆，$\mathcal{N}^t(i)$ 为其邻域。编码器输出的节点特征为 $\mathbf{h}_i^t\in\mathbb{R}^{d_h}$，边 $(i,j)\in\mathcal{E}^t$ 的特征为 $\mathbf{e}_{ij}^t\in\mathbb{R}^{d_e}$，表征车辆 $i$ 与 $j$ 的相对运动关系。通过线性投影构造查询、键、值：
+编码器输出特征为\(\mathbf{H}\in\mathbb{R}^{N\times T_h\times d_k}\)，目标车辆$i$的历史特征序列为\(\mathbf{H}_i=\{h_i^\tau\}_{\tau=1}^{T_h}\)，其中\(\mathbf{h}_i^\tau\in\mathbb{R}^{d_k}\)表示时间步\(\tau\)的编码特征。在空间分支中，以当前时刻所有车辆构建交互图\(\mathcal{G}=(\mathcal{V},\mathcal{E})\)，节点\(i\in\mathcal{V}\)表示车辆，\(\mathcal{N}(i)\)为其邻域。对于边\((i,j)\in\mathcal{E}\)，构造边特征\(\mathbf{e}_{ij}\in\mathbb{R}^{d_e}\)，其中$d_e$表示边的维度，用于描述车辆\(i\)与\(j\)之间的相对位置、相对速度及相对航向关系。通过线性投影构造查询、键、值：
 \begin{equation}
-\mathbf{q}_i^t=\mathbf{h}_i^t\mathbf{W}^{Q},\qquad
-\mathbf{k}_{ij}^t=\phi(\mathbf{e}_{ij}^t)\mathbf{W}^{K},\qquad
-\mathbf{v}_{ij}^t=\left[\mathbf{h}_j^t,\phi(\mathbf{e}_{ij}^t)\right]\mathbf{W}^{V},
+\mathbf{q}_i^\tau=\mathbf{h}_i^\tau\mathbf{W}^{Q},\qquad
+\mathbf{k}_{ij}=\left[\mathbf{h}_j^\tau,\phi(\mathbf{e}_{ij})\right]\mathbf{W}^{K},\qquad
+\mathbf{v}_{ij}=\left[\mathbf{h}_j^\tau,\phi(\mathbf{e}_{ij})\right]\mathbf{W}^{V},
 \label{eq:edge_attn_qkv_revise}
 \end{equation}
-其中 $\mathbf{W}^{Q},\mathbf{W}^{K},\mathbf{W}^{V}$ 为可学习矩阵，$[\cdot,\cdot]$ 表示拼接，$\phi(\cdot)$ 为边特征嵌入函数。目标车辆状态构成查询 $\mathbf{q}_i^t$，边关系语义构成键 $\mathbf{k}_{ij}^t$ 主导权重估计，值向量 $\mathbf{v}_{ij}^t$ 融合邻居状态与边关系信息。
+其中$\mathbf{W}^{Q},\mathbf{W}^{K},\mathbf{W}^{V}$为可学习矩阵，$[\cdot,\cdot]$表示拼接，$\phi(\cdot)$为边特征嵌入函数。目标车辆当前状态构成查询$\mathbf{q}_i$，边关系语义构成键$\mathbf{k}_{ij}$主导权重估计，值向量$\mathbf{v}_{ij}$融合邻居状态与边关系信息。
 
 采用缩放点积注意力计算邻域注意力权重：
 \begin{equation}
-\alpha_{ij}^t=\mathrm{Softmax}_{j\in\mathcal{N}^t(i)}\left(\frac{\mathbf{q}_i^t(\mathbf{k}_{ij}^t)^{\top}}{\sqrt{d_k}}\right),
+\alpha_{ij}^\tau=\mathrm{Softmax}_{j\in\mathcal{N}(i)}\left(\frac{\mathbf{q}_i^\tau\mathbf{k}_{ij}^{\top}}{\sqrt{d_k}}\right),
 \label{eq:edge_attn_weight_revise}
 \end{equation}
-其中 $d_k$ 为键向量维度。权重由边关系驱动，自适应突出对目标车辆运动具有约束作用的邻居交互，抑制弱相关邻居。
+其中$d_k$为键向量维度。权重由边关系驱动，自适应突出对目标车辆运动具有约束作用的邻居交互，抑制弱相关邻居。
 
-加权聚合得到时间步 $t$ 的空间交互消息：
+加权聚合得到当前时刻的空间交互消息：
 \begin{equation}
-\mathbf{m}_i^t=\sum_{j\in\mathcal{N}^t(i)}\alpha_{ij}^t\mathbf{v}_{ij}^t.
+\mathbf{m}_i^\tau=\sum_{j\in\mathcal{N}(i)}\alpha_{ij}^\tau\mathbf{v}_{ij}.
 \label{eq:edge_attn_agg_revise}
 \end{equation}
 
-空间交互反映单一时间步的邻域约束，而交互强度随时间持续变化。将 $\{\mathbf{m}_i^t\}_{t=1}^{T_h}$ 视为交互消息序列，引入 STM 进行时序建模，获得交互增强的时间特征 $\mathbf{u}_i$：
+在实现中，$\mathbf{m}_i$进一步经过残差连接、归一化与前馈网络，得到空间交互特征$\mathbf{h}_i^{\mathrm{s}}$。具体而言，
 \begin{equation}
-\mathbf{u}_i=\mathcal{F}_{\text{seg}}\left(\mathbf{m}_i^{1:T_h}\right).
+\hat{\mathbf{h}}_i^{\tau}=\mathrm{LN}\!\left(\mathbf{h}_i^\tau+\mathrm{Dropout}\!\left(\mathbf{m}_i^\tau\right)\right),
+\end{equation}
+\begin{equation}
+\mathbf{h}_i^{\mathrm{s}, \tau}=\mathrm{LN}\!\left(\hat{\mathbf{h}}_i^\tau +\mathrm{FFN}\!\left(\hat{\mathbf{h}}_i^\tau\right)\right)
+\end{equation}
+所有的时间步的特征记为$\mathbf{h}^\mathrm{s}$。
+与此同时，为补充目标车辆轨迹的时间演化信息，复用第3章提出的STM对编码器输出的历史特征序列$\mathbf{H}_i$进行时序特征提取，获得时间特征$\mathbf{u}_i \in \mathbb{R}^{N \times T_h \times D_k}$：
+\begin{equation}
+\mathbf{u}_i=\mathcal{F}_{\mathrm{seg}}\left(\mathbf{H}_i\right).
 \label{eq:seg_temporal}
 \end{equation}
 
-最后，采用门控融合机制自适应整合空间交互特征 $\mathbf{h}_i^s$（即 $\mathbf{m}_i^{T_h}$ 变换后特征）与时间交互特征 $\mathbf{h}_i^t$（即 $\mathbf{u}_i$）。门控系数计算如下：
+最后，采用门控融合机制自适应整合空间交互特征$\mathbf{h}_i^{\mathrm{s}}$与时间特征$\mathbf{u}_i$。门控系数计算如下：
 \begin{equation}
-\mathbf{z}_i=\sigma\left(\mathbf{W}_{s}\mathbf{h}_i^s + \mathbf{W}_{t}\mathbf{h}_i^t + \mathbf{b}_{z}\right),
+\mathbf{z}_i=\sigma\left(\mathbf{W}_{\mathrm{s}}\mathbf{h}_i^{\mathrm{s}} + \mathbf{W}_{\mathrm{u}}\mathbf{u}_i + \mathbf{b}_{z}\right),
 \label{eq:edge_attn_gate_revise}
 \end{equation}
 \begin{equation}
-\mathbf{h}^{\text{fused}}_i=\mathbf{z}_i\odot \mathbf{h}_i^s+(1-\mathbf{z}_i)\odot \mathbf{h}_i^t,
+\mathbf{h}_i^{\mathrm{fused}}=\mathbf{z}_i\odot \mathbf{h}_i^{\mathrm{s}}+(1-\mathbf{z}_i)\odot \mathbf{u}_i,
 \label{eq:edge_attn_update_revise}
 \end{equation}
-其中 $\mathbf{W}_{s}, \mathbf{W}_{t}$ 为可学习权重矩阵，$\mathbf{b}_{z}$ 为偏置项，$\sigma(\cdot)$ 为 Sigmoid 函数，$\odot$ 为逐元素乘法。该机制使模型根据场景交互强度在空间邻域信息与时序演化信息间自适应权衡，输出面向解码的交互增强表示。
-
-
+其中$\mathbf{W}_{\mathrm{s}},\mathbf{W}_{\mathrm{u}}$为可学习权重矩阵，$\mathbf{b}_{z}$为偏置项，$\sigma(\cdot)$为Sigmoid函数，$\odot$为逐元素乘法。该机制使模型根据场景交互强度在空间邻域信息与时间演化信息间自适应权衡，输出面向解码的交互增强表示。
 
 \subsection{锚点引导的解码器}
-多模态预测需基于历史交互特征识别潜在意图并合理组织候选分布。AGD 生成多条候选轨迹并输出置信度分布，在保障预测精度的同时表征行为不确定性。
+多模态预测需基于历史交互特征识别潜在意图并合理组织候选分布。AGD以隐式锚点作为候选端点先验，在交互上下文约束下逐步更新锚点表示，并据此生成未来轨迹与模态置信度，从而在保障预测精度的同时表征行为不确定性。
 
-如\ref{fig:agd}所示，AGD 首先在特征空间中预测端点锚点作为结构化先验，随后以锚点为条件生成完整轨迹序列并赋予置信度。该策略通过端点组织和轨迹细化的两步过程，增强多模态分布的可控性，缓解无地图场景下候选端点过度离散或错误集中的问题。
+AGD首先利用可学习隐式锚点对潜在端点空间进行结构化初始化，再通过自适应锚点模块逐层注入场景上下文，形成与当前交通状态相适应的锚点上下文表示。在此基础上，轨迹解码器基于更新后的锚点表示生成完整轨迹序列并输出对应置信度。该策略将“候选端点组织、场景条件注入与轨迹生成”串联为统一流程，增强多模态分布的可控性，缓解无地图场景下候选端点过度离散或错误集中的问题。
 
-设编码器输出的目标智能体表征为 $\mathbf{F}_{\mathrm{agent}}$，AGD 初始化 $K$ 个可学习的锚点嵌入 $\mathbf{A} \in \mathbb{R}^{K \times d}$。通过锚点间自注意力与锚点—智能体交叉注意力更新锚点特征：
+AGD初始化$K$个可学习的锚点嵌入$\mathbf{A} \in \mathbb{R}^{K \times d_k}$，并通过锚点编码器将其映射为初始锚点查询：
 \begin{equation}
-\{\Delta\mathbf{a}^{k}\}_{k=1}^{K},\ \{\hat{Y}^{k}\}_{k=1}^{K},\ \{\tilde{\pi}^{k}\}_{k=1}^{K}
-=\mathrm{MLP}_{\mathrm{head}}\!\left(\mathbf{C}_{\mathrm{anchor}}\right),
+\mathbf{Q}^{0}=\mathcal{F}_{\mathrm{enc}}(\mathbf{A}).
 \end{equation}
-其中 $\mathbf{C}_{\mathrm{anchor}}$ 为解码器输出的锚点上下文特征，$\Delta\mathbf{a}^{k}$ 为第 $k$ 个锚点的坐标偏移量，$\hat{Y}^{k}$ 为对应未来轨迹，$\tilde{\pi}^{k}$ 为未归一化置信度。采用 Softmax 归一化：
+其中$\mathbf{Q}^{0}$表示初始锚点查询。为同时保留交互增强后的全局语义与编码器阶段的历史细节，将二者拼接构造为解码上下文记忆：
 \begin{equation}
-\pi^{k}=\frac{\exp(\tilde{\pi}^{k})}{\sum_{j=1}^{K}\exp(\tilde{\pi}^{j})},
-\quad k=1,\ldots,K,
+\mathbf{M}=\mathrm{Concat}\left(\mathbf{h}^{\mathrm{fused}},\mathbf{H}^{T_h}\right).
 \end{equation}
-满足 $\sum_{k=1}^{K}\pi^{k}=1$。推理阶段根据 $\pi^{k}$ 排序选取前 6 条轨迹作为最终预测结果。
+其中$\mathbf{M}$作为解码器记忆，同时提供时空交互模块输出的全局交互语义与编码器输出的历史特征细节。随后，通过自适应锚点模块对初始锚点查询进行更新。该模块首先利用锚点间自注意力建模不同候选意图之间的相关性，得到更新后的锚点查询：
+\begin{equation}
+\hat{\mathbf{Q}}=\mathcal{F}_{\mathrm{self}}\!\left(\mathbf{Q}^{0}\right).
+\end{equation}
+随后，再以$\hat{\mathbf{Q}}$为查询、以$\mathbf{M}$为键和值执行锚点—智能体交叉注意力，将场景交互上下文注入锚点表示，得到锚点上下文表示：
+\begin{equation}
+\mathbf{C}_{\mathrm{anchor}}=\mathcal{F}_{\mathrm{cross}}\!\left(\hat{\mathbf{Q}},\mathbf{M},\mathbf{M}\right).
+\end{equation}
+最后，轨迹解码器基于锚点上下文表示分别输出未来轨迹及未归一化置信度：
+\begin{equation}
+\hat{\mathbf{Y}},\boldsymbol{\pi}=\mathrm{MLP}_{\mathrm{traj}}\!\left(\mathbf{C}_{\mathrm{anchor}}\right)
+\end{equation}
+其中$\mathbf{C}_{\mathrm{anchor}}$为面向候选终点的锚点上下文表示，编码了潜在端点意图及其场景约束信息；$\hat{\mathbf{Y}}=\{\hat{Y}^{k}\}_{k=1}^{K}$为对应的未来轨迹集合，$\boldsymbol{\pi}=\{\tilde{\pi}^{k}\}_{k=1}^{K}$为置信度集合，满足$\sum_{k=1}^{K}\pi^{k}=1$。总体而言，ADG通过锚点约束项引导预测终点向真实终点邻域收敛，保持终点预测精度的情况下得到预测轨迹。
 
-端点锚点确定后，AGD 以锚点为条件，结合智能体交互特征生成完整轨迹序列。该隐式锚点机制使模型在高维空间中自动学习场景模态分布，通过 $K=64$ 个候选的覆盖与筛选，解决无地图场景下端点分布难以预设的问题。
-
-基准评测通常要求输出固定数量候选（$K=6$）以衡量多模态覆盖能力。然而，交通行为的不确定性具有显著场景依赖性：低不确定性场景（如稳定跟驰）中，合理输出表现为端点与轨迹的高度集中，置信度分布尖锐；高不确定性场景（如变道、汇入）中，AGD 生成更分散的端点候选，通过交互特征约束形成若干可行运动模式，提高对真实轨迹的覆盖能力。由此，AGD 在固定候选数量的约束下，实现对不确定性的自适应表达，在预测精度与候选多样性间取得平衡。
-\begin{figure}[!htbp]
-  \centering
-  \includegraphics[width=0.92\columnwidth]{images/agd.png}
-  \bicaption{\wuhao 锚点引导的解码器}{\wuhao Anchor Guided Decoder}
-  \label{fig:agd}
-\end{figure}
 
 \section{实验与分析}
 
-实验在 Argoverse 1 与 HighD 数据集上开展。HighD 数据集采集自德国科隆附近 6 个高速公路路段，包含 11 万辆车辆的完整轨迹与 5600 次自然变道行为，总行驶里程达 45000 公里。原始数据采样率为 25Hz，经重采样至 12.5Hz 后，典型预测任务设置为 1.6 秒观测序列预测未来 2.4 秒轨迹。该数据集聚焦高速公路自然交通流，无需高精地图与额外传感器，是验证纯轨迹输入模型的核心基准。评价指标沿用 ADE、FDE 与 MR，详见 3.3.1 节。
+实验在Argoverse 1~\supercite{argoverse1}与HighD~\supercite{highd}数据集上开展。HighD~\supercite{highd}数据集采集自德国科隆附近6个高速公路路段，包含11万辆车辆的完整轨迹与5600次自然变道行为，总行驶里程达45000公里。原始数据采样率为25Hz，经重采样至12.5Hz后，典型预测任务设置为1.6秒观测序列预测未来2.4秒轨迹。该数据集聚焦高速公路自然交通流，无需高精地图与额外传感器，是验证纯轨迹输入模型的核心基准。评价指标沿用ADE、FDE与MR，详见3.3.1节。
 
 \subsection{损失函数}
-STIFNet 的损失函数由轨迹回归项、多模态置信度分类项与锚点约束项构成，同时优化轨迹几何精度与模态概率分布的可校准性。轨迹回归项与分类项的定义与第三章一致，锚点约束项为新增设计。
+STIFNet的损失函数由轨迹回归项、多模态置信度分类项与锚点约束项构成，同时优化轨迹几何精度与模态概率分布的可校准性。轨迹回归项与分类项的定义与第三章一致，锚点约束项为新增设计。
 综合损失形式为：
 \begin{equation}
 \mathcal{L}=\mathcal{L}_{\text{reg}}+\mathcal{L}_{\text{cls}}+\mathcal{L}_{\text{acr}} .
 \end{equation}
 
-其中 \(\mathcal{L}_{\text{acr}}\) 为自适应锚点约束损失。对于每个样本生成的 \(K\) 个自适应锚点，选取与真实终点 \(\mathbf{Y}_{\text{end}}\) 欧氏距离最小的 6 个锚点进行监督，约束其向真实终点邻域收敛，形式为
+其中\(\mathcal{L}_{\text{acr}}\)为自适应锚点约束损失。对于每个样本生成的\(K\)个自适应锚点，选取与真实终点\(\mathbf{Y}_{\text{end}}\)欧氏距离最小的6个锚点进行监督，约束其向真实终点邻域收敛，形式为
 \begin{equation}
 \mathcal{L}_{\text{acr}}=\frac{1}{6}\sum_{i=1}^{6}\left\|\mathbf{P}^{\text{acr}}_{i}-\mathbf{Y}_{\text{end}}\right\|_{1},
 \end{equation}
-其中 \(\mathbf{P}^{\text{acr}}_{i}\) 为选中的第 \(i\) 个锚点。
+其中\(\mathbf{P}^{\text{acr}}_{i}\)为选中的第\(i\)个锚点。
 
 \subsection{实验环境与设置}
-实验环境与第三章保持一致：硬件环境为单张 RTX 3090 GPU。鉴于本章研究重点为无地图条件下的多模态生成质量，实验主要报告 \(K=6\) 的多模态指标 \(\text{mADE}_6\)、\(\text{mFDE}_6\) 与 \(\text{MR}_6\)。训练采用 Adam 优化器，批大小 128，初始学习率 0.0005，使用余弦退火策略衰减，共训练 70 个 epoch。
+实验环境与第三章保持一致：硬件环境为单张RTX 3090 GPU。鉴于本章研究重点为无地图条件下的多模态生成质量，实验主要报告\(K=6\)的多模态指标\(\text{mADE}_6\)、\(\text{mFDE}_6\)与\(\text{MR}_6\)。训练采用Adam优化器，批大小128，初始学习率0.0005，使用余弦退火策略衰减，共训练70个epoch。
 
 
 \subsection{实验结果分析}
 \subsubsection{对比实验与分析}
-为验证 STIFNet 在无地图场景中的有效性，分别在 Argoverse 1 与 HighD 数据集上与代表性方法进行对比。Argoverse 1 对比同时包含基于地图的方法 HiVT~\supercite{zhou2022hivt}、LaneGCN~\supercite{liang2020learning} 与 TNT~\supercite{zhao2020tnt}，以及无地图方法 QSTI~\supercite{nan2025qsti}、HiVT 无图版~\supercite{zhou2022hivt} 与 CRAT-Pred~\supercite{schmidt2022crat}。HighD 对比进一步引入多种无地图基线，其中 CAM~\supercite{park2020diverse} 通过多模态上下文理解生成多样且可行的候选轨迹，F$^2$Net~\supercite{xiang2023f2net} 强调轻量化的无地图预测框架，TR-Pred~\supercite{wang2024trpred} 采用时空上下文图 Transformer 建模多车交互，QSTI~\supercite{nan2025qsti} 则面向交通场景开展无地图多智能体轨迹预测。上述方法覆盖了车道约束建模、图结构交互建模、轻量化无地图预测与 Transformer 时空建模等不同技术路线。
+为验证STIFNet在无地图场景中的有效性，分别在Argoverse 1~\supercite{argoverse1}与HighD~\supercite{highd}数据集上与代表性方法进行对比。Argoverse 1对比同时包含基于地图的方法HiVT~\supercite{zhou2022hivt}、LaneGCN~\supercite{liang2020learning}与TNT~\supercite{zhao2021tnt}，以及无地图方法QSTI~\supercite{nan2025qsti}、HiVT无图版~\supercite{zhou2022hivt}与CRAT-Pred~\supercite{schmidt2022crat}。HighD对比进一步引入多种无地图基线，其中CAM~\supercite{park2020diverse}通过多模态上下文理解生成多样且可行的候选轨迹，F$^2$Net~\supercite{xiang2023f2net}强调轻量化的无地图预测框架，TR-Pred~\supercite{wang2024trpred}采用时空上下文图Transformer建模多车交互，QSTI~\supercite{nan2025qsti}则面向交通场景开展无地图多智能体轨迹预测。上述方法覆盖了车道约束建模、图结构交互建模、轻量化无地图预测与Transformer时空建模等不同技术路线。
 
-表~\ref{tab:argoverse_compare_mapbased_mapfree}给出了 Argoverse 1 验证集上的对比结果。STIFNet 在无地图方法中取得了最优性能，$\text{minADE}_1$、$\text{minFDE}_1$、$\text{minADE}_6$、$\text{minFDE}_6$ 与 $\text{MR}_6$ 分别达到 1.61、3.69、0.81、1.31 和 14.36\%。相较于 CRAT-Pred，STIFNet 的 $\text{minADE}_6$ 由 1.06 降至 0.81，$\text{minFDE}_6$ 由 1.90 降至 1.31，$\text{MR}_6$ 由 26.00\% 降至 14.36\%；相较于 QSTI，$\text{minADE}_6$ 由 0.88 降至 0.81，$\text{minFDE}_6$ 由 1.50 降至 1.31，$\text{MR}_6$ 由 19.41\% 降至 14.36\%。上述结果表明，分层时空交互建模能够提升交互表征质量，锚点引导解码能够改善候选分布组织能力，二者共同作用于无地图场景下的误差控制与漏检抑制。
+表~\ref{tab:argoverse_compare_mapbased_mapfree}给出了Argoverse 1~\supercite{argoverse1}验证集上的对比结果。STIFNet在无地图方法中取得了最优性能，$\text{minADE}_1$、$\text{minFDE}_1$、$\text{minADE}_6$、$\text{minFDE}_6$与$\text{MR}_6$分别达到1.61、3.69、0.81、1.31和14.36\%。相较于CRAT-Pred，STIFNet的$\text{minADE}_6$由1.06降至0.81，$\text{minFDE}_6$由1.90降至1.31，$\text{MR}_6$由26.00\%降至14.36\%；相较于QSTI，$\text{minADE}_6$由0.88降至0.81，$\text{minFDE}_6$由1.50降至1.31，$\text{MR}_6$由19.41\%降至14.36\%。上述结果表明，分层时空交互建模能够提升交互表征质量，锚点引导解码能够改善候选分布组织能力，二者共同作用于无地图场景下的误差控制与漏检抑制。
 \begin{table}[htbp]
-    \centering
-    \bicaption{\wuhao 不同方法在 Argoverse 上的对比}{\wuhao Comparison of different methods on Argoverse }
-    \label{tab:argoverse_compare_mapbased_mapfree}
-    \wuhao
-    \begin{tabular}{@{\extracolsep{\fill}}c c c c c c c@{}}
+  \centering
+  \bicaption{\wuhao 不同方法在 Argoverse 上的对比}{\wuhao Comparison of different methods on Argoverse }
+  \label{tab:argoverse_compare_mapbased_mapfree}
+  \wuhao
+  \begin{tabular}{@{\extracolsep{\fill}}c c c c c c c@{}}
       \toprule
       \textbf{预测类型} & \textbf{模型名称} & \textbf{minADE$_1$} & \textbf{minFDE$_1$} & \textbf{minADE$_6$} & \textbf{minFDE$_6$} & \textbf{MR$_6$} \\
       \midrule
       \multirow{3}{*}{Map-based} 
       & HiVT~\supercite{zhou2022hivt} & 1.59 & 3.53 & 0.77 & 1.14 & 0.12 \\
       & LaneGCN~\supercite{liang2020learning} & 1.71 & 3.78 & 0.87 & 1.36 & 0.16 \\
-      & TNT~\supercite{zhao2020tnt} & 1.78 & 3.91 & 0.94 & 1.54 & 0.13 \\
+      & TNT~\supercite{zhao2021tnt} & 1.78 & 3.91 & 0.94 & 1.54 & 0.13 \\
       \midrule
       \multirow{4}{*}{Map-free}
       & QSTI~\supercite{nan2025qsti} & 1.73 & 3.89 & 0.88 & 1.50 & 0.19 \\
@@ -158,17 +162,17 @@ STIFNet 的损失函数由轨迹回归项、多模态置信度分类项与锚点
       \bottomrule
     \end{tabular}
   \end{table}
-进一步对照基于地图的方法可以发现，尽管 STIFNet 未使用车道中心线与道路拓扑等显式约束，其 $\text{minADE}_6=0.81$、$\text{minFDE}_6=1.31$ 已优于 LaneGCN 的 0.87 和 1.36，也优于 TNT 的 0.94 和 1.54，$\text{MR}_6=0.14$ 亦优于 LaneGCN 的 0.16。这表明，充分的动态交互建模能够在一定程度上弥补静态地图先验缺失带来的性能退化。与此同时，HiVT 仍保持最优结果，说明高精地图提供的几何与拓扑约束仍具有显著作用。
+进一步对照基于地图的方法可以发现，尽管STIFNet未使用车道中心线与道路拓扑等显式约束，其$\text{minADE}_6=0.81$、$\text{minFDE}_6=1.31$已优于LaneGCN的0.87和1.36，也优于TNT的0.94和1.54，$\text{MR}_6=0.14$亦优于LaneGCN的0.16。这表明，充分的动态交互建模能够在一定程度上弥补静态地图先验缺失带来的性能退化。与此同时，HiVT仍保持最优结果，说明高精地图提供的几何与拓扑约束仍具有显著作用。
 
-综上，STIFNet 在无地图场景下表现出较强的预测精度，在无地图组各项指标上均取得最优结果，并在不依赖高精地图先验的条件下达到接近部分基于地图方法的性能水平。
+综上，STIFNet在无地图场景下表现出良好的预测精度，在无地图组各项指标上均取得最优结果，并在不依赖高精地图先验的条件下达到接近部分基于地图方法的性能水平。
 
-表~\ref{tab:highd_comparison}给出了 HighD 数据集上的对比结果。STIFNet 的 $\text{minADE}$、$\text{minFDE}$ 与 $\text{MR}$ 分别为 0.10、0.21 和 0.35\%，均为表中最优值。相较于 CRAT-Pred，$\text{minADE}$ 由 0.23 降至 0.10，$\text{minFDE}$ 由 0.45 降至 0.21，$\text{MR}$ 由 2.24\% 降至 0.35\%；相较于 QSTI，$\text{minADE}$ 由 0.11 降至 0.10，$\text{minFDE}$ 由 0.23 降至 0.21，$\text{MR}$ 由 0.39\% 降至 0.35\%。结果表明，STIFNet 在高速公路场景中同样具有稳定优势，说明所构建的时空交互表征与锚点引导机制具备较好的场景迁移能力。
+表~\ref{tab:highd_comparison}给出了HighD~\supercite{highd}数据集上的对比结果。STIFNet的$\text{minADE}$、$\text{minFDE}$与$\text{MR}$分别为0.10、0.21和0.35\%，均为表中最优值。相较于CRAT-Pred，$\text{minADE}$由0.23降至0.10，$\text{minFDE}$由0.45降至0.21，$\text{MR}$由2.24\%降至0.35\%；相较于QSTI，$\text{minADE}$由0.11降至0.10，$\text{minFDE}$由0.23降至0.21，$\text{MR}$由0.39\%降至0.35\%。结果表明，STIFNet在高速公路场景中同样具有稳定优势，说明所构建的时空交互表征与锚点引导机制具备较好的场景迁移能力。
 \begin{table}[htbp]
-    \centering
-    \bicaption{\wuhao HighD 数据集上的对比实验结果}{\wuhao Comparison of different methods on HighD validation set}
-    \label{tab:highd_comparison}
-    \wuhao
-    \begin{tabular}{@{\extracolsep{\fill}}c c c c@{}}
+  \centering
+  \bicaption{\wuhao HighD 数据集上的对比实验结果}{\wuhao Comparison of different methods on HighD validation set}
+  \label{tab:highd_comparison}
+  \wuhao
+  \begin{tabular}{@{\extracolsep{\fill}}c c c c@{}}
       \toprule
       \textbf{模型名称} & \textbf{minADE (m)} & \textbf{minFDE (m)} & \textbf{MR (\%)} \\
       \midrule
@@ -185,76 +189,71 @@ STIFNet 的损失函数由轨迹回归项、多模态置信度分类项与锚点
     \end{tabular}
   \end{table}
 \subsubsection{消融实验与分析}
-为验证 STIFNet 各关键设计对整体性能的贡献，本研究在 Argoverse 1 验证集上开展消融实验。由于本章关注无地图设定下的多模态预测质量，评价指标仍采用 minADE、minFDE 与 MR，并汇报 $K=6$ 条件下的结果，以反映候选集合对真实未来模式的覆盖能力与预测精度。
+为验证STIFNet各关键设计对整体性能的贡献，本研究在Argoverse 1验证集上开展消融实验。评价指标仍采用minADE、minFDE与MR，并展示$K=6$条件下的结果，指标公式参考第3章。
 
-首先，对整体结构进行消融，分别考察时空交互模块与锚点引导解码器对模型性能的影响。由表~\ref{tab:ablation_stifnet_argoverse1} 可见，两项设计均带来稳定增益，且联合使用时取得最优结果。相较于仅保留锚点引导解码器的配置，引入时空交互模块后，模型在轨迹拟合精度与漏检控制方面均得到改善，表明无地图场景下交互表征质量对未来轨迹推断具有直接影响。
+首先，对整体结构进行消融，分别考察时空交互模块与锚点引导解码器对模型性能的影响。由表~\ref{tab:ablation_stifnet_argoverse1}可见，两项设计均带来稳定增益，且联合使用时取得最优结果。相较于仅保留锚点引导解码器的配置，引入时空交互模块后，模型在轨迹拟合精度与漏检控制方面均得到改善，表明无地图场景下交互表征质量对未来轨迹推断具有直接影响。
 
 另一方面，当仅保留时空交互模块而移除锚点引导解码器时，终点误差与失效率均出现退化，说明端点先验对长期预测质量与候选可靠性具有关键作用。无地图条件下，候选分布若缺少结构化组织，终点易出现过度分散或集中偏移，从而削弱对真实未来模式的覆盖能力。锚点引导解码通过先组织端点候选、再细化完整轨迹的方式，为多模态预测提供了更稳定的约束。
 
 \begin{table}[!htbp]
-\centering
-\bicaption{\wuhao Argoverse 1 验证集上的整体消融实验}{\wuhao Overall ablation study on Argoverse 1 validation set}
-\label{tab:ablation_stifnet_argoverse1}
-\wuhao
-\begin{tabular}{@{\extracolsep{\fill}}c c c c c@{}}
-\toprule
-\textbf{时空交互模块} & \textbf{锚点引导的解码器} & \textbf{mADE}$_6$ & \textbf{mFDE}$_6$ & \textbf{MR}$_6$ \\
-\midrule
-- & \checkmark & 0.83 & 1.34 & 0.16 \\
-\checkmark & - & 0.82 & 1.33 & 0.15 \\
-\checkmark & \checkmark & \textbf{0.81} & \textbf{1.31} & \textbf{0.14} \\
-\bottomrule
-\end{tabular}
+  \centering
+  \bicaption{\wuhao Argoverse 1 验证集上的整体消融实验}{\wuhao Overall ablation study on Argoverse 1 validation set}
+  \label{tab:ablation_stifnet_argoverse1}
+  \wuhao
+  \begin{tabular}{@{\extracolsep{\fill}}c c c c c@{}}
+    \toprule
+    \textbf{时空交互模块} & \textbf{锚点引导的解码器} & \textbf{mADE}$_6$ & \textbf{mFDE}$_6$ & \textbf{MR}$_6$ \\
+    \midrule
+    - & \checkmark & 0.83 & 1.34 & 0.16 \\
+    \checkmark & - & 0.82 & 1.33 & 0.15 \\
+    \checkmark & \checkmark & \textbf{0.81} & \textbf{1.31} & \textbf{0.14} \\
+    \bottomrule
+  \end{tabular}
 \end{table}
 
-为进一步分析空间交互建模性能提升的来源，针对 EE-GAT 的边关系建模方式开展专项消融，结果如表~\ref{tab:ablation_eegat} 所示。相较于标准 GAT，完整 EE-GAT 配置在三项指标上均表现更优，$\text{mFDE}_6$ 由 1.36 降至 1.31，$\text{MR}_6$ 由 0.16 降至 0.14，说明在无地图场景下显式引入边关系语义有助于提高关键交互识别能力，并增强终点预测稳定性。
+为进一步分析空间交互建模性能提升的来源，针对EE-GAT的边关系建模方式开展专项消融，结果如表~\ref{tab:ablation_eegat}所示。相较于标准GAT，完整EE-GAT配置在三项指标上均表现更优，$\text{mFDE}_6$由1.36降至1.31，$\text{MR}_6$由0.16降至0.14，说明在无地图场景下显式引入边关系语义有助于提高关键交互识别能力。
+
+进一步比较不同边特征组合可以发现，移除相对航向后，模型性能较完整配置出现小幅退化，$\text{mFDE}_6$由1.31升至1.33，$\text{MR}_6$由0.14升至0.15；移除相对速度后，$\text{mADE}_6$虽保持在0.81，但$\text{mFDE}_6$与$\text{MR}_6$仍退化至1.34和0.15。上述结果表明，相对速度与相对航向均对空间交互建模具有贡献，其中相对速度对平均轨迹拟合更为敏感，相对航向对终点质量与失效控制同样具有辅助作用。完整边特征配置取得最优综合结果，说明对相对运动关系进行结构化编码能够增强交互建模的判别性。
+\begin{table}[!htbp]
+  \centering
+  \bicaption{\wuhao EE-GAT 相关消融实验}{\wuhao Ablation study on EE-GAT}
+  \label{tab:ablation_eegat}
+  \wuhao
+  \begin{tabular}{@{\extracolsep{\fill}}c c c c@{}}
+    \toprule
+    \textbf{空间交互方式} & \textbf{mADE}$_6$ & \textbf{mFDE}$_6$ & \textbf{MR}$_6$ \\
+    \midrule
+    GAT & 0.83 & 1.36 & 0.16 \\
+    EE-GAT w/o 相对航向 & 0.82 & 1.33 & 0.15 \\
+    EE-GAT w/o 相对速度 & 0.81 & 1.34 & 0.15 \\
+    EE-GAT & \textbf{0.81} & \textbf{1.31} & \textbf{0.14} \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+除交互建模外，AGD的锚点规模同样影响预测终点的覆盖能力。锚点数量过少时，候选轨迹有限，容易导致真实未来意图覆盖不足；锚点数量过多时，性能增益可能趋于饱和，同时带来额外计算开销。为此，进一步设置不同锚点数量的对比实验，结果如表~\ref{tab:ablation_anchor_num}所示。
 
 \begin{table}[!htbp]
-\centering
-\bicaption{\wuhao EE-GAT 相关消融实验}{\wuhao Ablation study on EE-GAT}
-\label{tab:ablation_eegat}
-\wuhao
-\begin{tabular}{@{\extracolsep{\fill}}c c c c@{}}
-\toprule
-\textbf{空间交互方式} & \textbf{mADE}$_6$ & \textbf{mFDE}$_6$ & \textbf{MR}$_6$ \\
-\midrule
-GAT & 0.83 & 1.36 & 0.16 \\
-EE-GAT w/o 相对航向 & 0.82 & 1.33 & 0.15 \\
-EE-GAT w/o 相对速度 & 0.81 & 1.34 & 0.15 \\
-EE-GAT & \textbf{0.81} & \textbf{1.31} & \textbf{0.14} \\
-\bottomrule
-\end{tabular}
+  \centering
+  \bicaption{\wuhao 不同锚点数量的消融实验}{\wuhao Ablation study on the number of anchors}
+  \label{tab:ablation_anchor_num}
+  \wuhao
+  \begin{tabular}{@{\extracolsep{\fill}}c c c c@{}}
+    \toprule
+    \textbf{锚点数量 $K$} & \textbf{mADE}$_6$ & \textbf{mFDE}$_6$ & \textbf{MR}$_6$ \\
+    \midrule
+    16 & 0.83 & 1.35 & 0.16 \\
+    32 & 0.82 & 1.33 & 0.15 \\
+    64 & \textbf{0.81} & \textbf{1.31} & \textbf{0.14} \\
+    128 & 0.82 & 1.32 & 0.15 \\
+    \bottomrule
+  \end{tabular}
 \end{table}
 
-进一步比较不同边特征组合可以发现，移除相对航向后，模型性能较完整配置出现小幅退化，$\text{mFDE}_6$ 由 1.31 升至 1.33，$\text{MR}_6$ 由 0.14 升至 0.15；移除相对速度后，$\text{mADE}_6$ 虽保持在 0.81，但 $\text{mFDE}_6$ 与 $\text{MR}_6$ 仍退化至 1.34 和 0.15。上述结果表明，相对速度与相对航向均对空间交互建模具有贡献，其中相对速度对平均轨迹拟合更为敏感，相对航向对终点质量与失效控制同样具有辅助作用。完整边特征配置取得最优综合结果，说明对相对运动关系进行结构化编码能够增强交互建模的判别性。
+由表~\ref{tab:ablation_anchor_num}可见，随着锚点数量由16增加至64，模型性能持续改善，$\text{mADE}_6$、$\text{mFDE}_6$与$\text{MR}_6$分别由0.83、1.35、0.16降至0.81、1.31、0.14，说明适度增加锚点数量有助于提升候选模态覆盖能力，并改善端点分布组织效果。当锚点数量继续增至128时，三项指标未进一步提升，反而出现轻微回退，表明过大的锚点规模难以继续带来有效增益。综合预测精度、终点误差与计算代价，$K=64$在当前实验设置下形成了较优折中。
 
-除交互建模外，AGD 的锚点规模同样影响多模态候选的覆盖能力。锚点数量过少时，候选模态有限，容易导致真实未来意图覆盖不足；锚点数量过多时，性能增益可能趋于饱和，同时带来额外计算开销。为此，进一步设置不同锚点数量的对比实验，结果如表~\ref{tab:ablation_anchor_num} 所示。
-
-\begin{table}[!htbp]
-\centering
-\bicaption{\wuhao 不同锚点数量的消融实验}{\wuhao Ablation study on the number of anchors}
-\label{tab:ablation_anchor_num}
-\wuhao
-\begin{tabular}{@{\extracolsep{\fill}}c c c c@{}}
-\toprule
-\textbf{锚点数量 $K$} & \textbf{mADE}$_6$ & \textbf{mFDE}$_6$ & \textbf{MR}$_6$ \\
-\midrule
-16 & 0.83 & 1.35 & 0.16 \\
-32 & 0.82 & 1.33 & 0.15 \\
-64 & \textbf{0.81} & \textbf{1.31} & \textbf{0.14} \\
-128 & 0.82 & 1.32 & 0.15 \\
-\bottomrule
-\end{tabular}
-\end{table}
-
-由表~\ref{tab:ablation_anchor_num} 可见，随着锚点数量由 16 增加至 64，模型性能持续改善，$\text{mADE}_6$、$\text{mFDE}_6$ 与 $\text{MR}_6$ 分别由 0.83、1.35、0.16 降至 0.81、1.31、0.14，说明适度增加锚点数量有助于提升候选模态覆盖能力，并改善端点分布组织效果。当锚点数量继续增至 128 时，三项指标未进一步提升，反而出现轻微回退，表明过大的锚点规模难以继续带来有效增益。综合预测精度、终点误差与计算代价，$K=64$ 在当前实验设置下形成了较优折中。
-
-综上，时空交互模块主要从编码端提升交互表征的判别性与稳定性，锚点引导解码器主要从解码端改善候选分布组织与终点可行性。整体消融结果验证了二者的互补作用；EE-GAT 的专项消融说明显式边关系建模能够增强关键交互提取能力，AGD 的锚点数量消融则表明适度的锚点规模有助于在多模态覆盖能力与计算开销之间取得平衡。
+综上，时空交互模块主要从编码端提升交互表征的判别性与稳定性，锚点引导解码器主要从解码端改善候选分布组织与终点可行性。整体消融结果验证了二者的互补作用；EE-GAT的专项消融说明显式边关系建模能够增强关键交互提取能力，AGD的锚点数量消融则表明适度的锚点规模有助于在多模态覆盖能力与计算开销之间取得平衡。
 
 
 \section{本章小结}
-本章提出基于时空交互融合与锚点引导解码的无地图轨迹预测网络 STIFNet，针对高精地图缺失条件下交互表征不足、候选终点分布易发散两类关键问题：编码器阶段构建时空交互模块，在空间维度引入 EE-GAT 建模车辆间相对运动关系，在时间维度复用 STM 表征交互影响的动态演化，并通过门控融合形成统一的交互增强表征；解码器阶段构建 AGD，利用隐式锚点对未来端点分布进行结构化建模，在交互特征约束下完成多模态轨迹生成与候选筛选。
-
-在 Argoverse 1 与 HighD 数据集上的对比实验表明，STIFNet 在无地图设定下取得了较优的预测精度与可靠性，说明时空交互表征与锚点引导机制能够缓解静态地图先验缺失带来的性能退化。整体消融实验进一步验证了时空交互模块与锚点引导解码器的互补作用，二者分别从交互建模与候选组织两个层面提升模型性能；针对 EE-GAT 的专项消融表明，显式引入相对运动边特征有助于增强关键交互提取能力，针对锚点数量的专项消融则说明适度增加锚点规模能够提升多模态覆盖能力，并在预测精度与计算代价之间形成平衡。
-
-
+本章提出基于时空交互融合与锚点引导解码的无地图轨迹预测网络STIFNet，针对高精地图缺失条件下交互表征不足、候选终点分布易发散两类关键问题：编码器阶段构建时空交互模块，在空间维度引入EE-GAT建模车辆间相对运动关系，在时间维度使用STM表征交互影响的动态演化，并通过门控融合形成统一的交互增强表征；解码器阶段构建AGD，利用可学习的锚点查询对未来端点分布进行建模，在交互特征约束下完成多模态轨迹预测。在Argoverse 1与HighD数据集上的对比实验表明，STIFNet在无地图场景下取得了较优的预测精度与可靠性，时空交互表征与锚点引导机制能够缓解静态地图先验缺失带来的性能退化。整体消融实验进一步验证了时空交互模块与锚点引导解码器的互补作用，二者均能提升模型性能；EE-GAT的引入相对运动边特征有助于增强关键交互提取能力，锚点数量的消融实验则说明适度增加锚点规模能够提升对终点的覆盖能力。
