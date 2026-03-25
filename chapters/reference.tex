@@ -1,5 +1,21 @@
-\thispagestyle{others}
+% \thispagestyle{others}
 
-\begin{spacing}{1.0}
-    \bibliography{ref}
-\end{spacing}
+% \begin{spacing}{1.0}
+%     \bibliography{ref}
+% \end{spacing}
+
+
+\apptocmd{\thebibliography}{
+    % Word设置：5号字 + 行距20磅 + 段前段后0磅（参考文献条目）
+    \fontsize{10.5pt}{20pt}\selectfont
+    % 段前/段后 0 磅：主要影响列表项与其段落间距
+    \setlength{\itemsep}{0pt}
+    \setlength{\parsep}{0pt}
+    \setlength{\topsep}{0pt}
+    \setlength{\partopsep}{0pt}
+    \setlength{\parskip}{0pt}
+}{}{}
+\clearpage
+\bibliography{ref}
+
+\thispagestyle{others}

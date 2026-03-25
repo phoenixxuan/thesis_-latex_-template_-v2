@@ -53,7 +53,7 @@
   year      = {2018}
 }
 
-% 1. 隐马尔可夫模型 (HMM) 与 意图识别
+
 @inproceedings{gao2020vectornet,
   title     = {VectorNet: Encoding HD maps and agent dynamics from vectorized representations},
   author    = {Gao, Jiyang and Sun, Chen and Zhao, Hang and Yi, Yi and Dragomir, Dragomir and Anguelov, Dragomir},
@@ -62,7 +62,6 @@
   year      = {2020}
 }
 
-% 2. 高斯混合模型 (GMM) 与 轨迹生成
 @inproceedings{gilles2021gohome,
   title        = {GOHOME: Graph-oriented heatmap output for future motion estimation},
   author       = {Gilles, Thomas and Sabatini, Stefano and Tsishkou, Dzmitry and Stanciulescu, Bogdan and Moutarde, Fabien},
@@ -74,7 +73,7 @@
 
 
 
-% 3. 高斯过程回归 (GPR) 与 不确定性/置信区间
+
 @inproceedings{gindele2015learning,
   title        = {Learning drivers’ intent for traffic strategy prediction},
   author       = {Gindele, Tobias and Brechtel, Sebastian and Dillmann, R{\"u}diger},
@@ -85,7 +84,7 @@
   note         = {文中提到的：DBN 跨时间步关联隐变量，用于交叉口等高交互场景}
 }
 
-% 4. 动态贝叶斯网络 (DBN) 与 交互场景预测
+
 @inproceedings{houenou2013vehicle,
   title        = {Vehicle trajectory prediction based on motion model and maneuver recognition},
   author       = {Houenou, Adam and Bonnifait, Philippe and Cherfaoui, V{\'e}ronique and Yao, Wenjie},
@@ -93,10 +92,9 @@
   pages        = {4363--4369},
   year         = {2013},
   organization = {IEEE},
-  note         = {文中提到的：传统机器学习依赖人工特征及预设离散意图的局限性分析}
 }
 
-% 5. 支持向量机 (SVM) 与 判别式意图分类
+
 @article{hu2026advanced,
   title   = {Advanced trajectory prediction framework integrating diverse driving styles for autonomous vehicles},
   author  = {Hu, Juqi and Wang, Caini and Rakheja, Subhash and Zhang, Youmin and Sun, Changyin and Gao, Hejia and Huang, Darong},
@@ -105,10 +103,8 @@
   number  = {3},
   pages   = {132202},
   year    = {2026},
-  doi     = {10.1007/s11432-024-4538-3}
 }
 
-% 6. 机器学习方法局限性 (特征工程与泛化性)
 @inproceedings{huang2019stgat,
   title     = {STGAT: Modeling spatial-temporal interactions for human trajectory prediction},
   author    = {Huang, Yingfan and Bi, Huikun and Li, Zhaoxin and Mao, Tianlu and Wang, Zhaoqi},
@@ -127,7 +123,6 @@
   pages     = {35--45},
   year      = {1960},
   publisher = {ASME},
-  note      = {文中提到的：卡尔曼滤波 (Kalman Filter) 基础理论}
 }
 
 @inproceedings{lee2017desire,
@@ -148,7 +143,6 @@
   pages     = {1--14},
   year      = {2014},
   publisher = {SpringerOpen},
-  note      = {文中提到的：对运动学模型忽略空间博弈与动态交互的总结}
 }
 
 
@@ -260,13 +254,13 @@
 }
 
 @article{wang2024trpred,
-  author  = {Nan, Zhixiong and Xiang, Junhong and Luo, Fulin and Xiang, Tao},
-  journal = {IEEE Transactions on Vehicular Technology},
-  title   = {Map-Free Multi-Agent Trajectory Prediction in Traffic Scenarios},
-  year    = {2025},
-  volume  = {74},
-  number  = {9},
-  pages   = {13361--13371}
+  author={Wang, Zhongning and Zhang, Jianwei and Chen, Jicheng and Zhang, Hui},
+  journal={IEEE Transactions on Intelligent Vehicles}, 
+  title={Spatio-Temporal Context Graph Transformer Design for Map-Free Multi-Agent Trajectory Prediction}, 
+  year={2024},
+  volume={9},
+  number={1},
+  pages={1369-1381}
 }
 
 
@@ -406,7 +400,6 @@
   number  = {11},
   pages   = {267--276},
   year    = {2024},
-  doi     = {10.11959/j.issn.1000-436x.2024192}
 }
 
 
@@ -582,4 +575,75 @@
   title     = {The highD Dataset: A Drone Dataset of Naturalistic Vehicle Trajectories on German Highways for Validation of Highly Automated Driving Systems},
   year      = {2018},
   pages     = {2118-2125},
+}
+
+@article{lstm,
+  title={Long Short-Term Memory},
+  author={Hochreiter, Sepp and Schmidhuber, J{\"u}rgen},
+  journal={Neural Computation},
+  volume={9},
+  number={8},
+  pages={1735--1780},
+  year={1997},
+  publisher={MIT Press}
+}
+
+@article{gcn,
+  title={Spatio-Temporal Graph Dual-Attention Network for Multi-Agent Prediction and Tracking},
+  author={Li, Jiachen and Ma, Haowen and Zhang, Zhanpeng and Li, Jinning and Tomizuka, Masayoshi},
+  journal={IEEE Transactions on Intelligent Transportation Systems},
+  volume={23},
+  number={8},
+  pages={10556--10569},
+  year={2021},
+  publisher={IEEE}
+}
+
+@inproceedings{gru,
+  title={Learning Phrase Representations using RNN Encoder--Decoder for Statistical Machine Translation},
+  author={Cho, Kyunghyun and Van Merri{\"e}nboer, Bart and Gulcehre, Caglar and Bahdanau, Dzmitry and Bougares, Fethi and Schwenk, Holger and Bengio, Yoshua},
+  booktitle={Proceedings of the 2014 Conference on Empirical Methods in Natural Language Processing (EMNLP)},
+  pages={1724--1734},
+  year={2014}
+}
+
+@article{gnn,
+  title={The Graph Neural Network Model},
+  author={Scarselli, Franco and Gori, Marco and Tsoi, Ah Chung and Hagenbuchner, Markus and Maggini, Gabriele},
+  journal={IEEE Transactions on Neural Networks},
+  volume={20},
+  number={1},
+  pages={61--80},
+  year={2008},
+  publisher={IEEE}
+}
+
+@inproceedings{kipf2016semi,
+  title={Semi-Supervised Classification with Graph Convolutional Networks},
+  author={Kipf, Thomas N. and Welling, Max},
+  booktitle={International Conference on Learning Representations (ICLR)},
+  year={2017}
+}
+
+@inproceedings{gat,
+  title={Graph Attention Networks},
+  author={Veli{\v{c}}kovi{\'c}, Petar and Cucurull, Guillem and Casanova, Arantxa and Romero, Adriana and Li{\`o}, Pietro and Bengio, Yoshua},
+  booktitle={International Conference on Learning Representations (ICLR)},
+  year={2018}
+}
+
+@inproceedings{vaswani2017attention,
+  title={Attention Is All You Need},
+  author={Vaswani, Ashish and Shazeer, Noam and Parmar, Niki and Uszkoreit, Jakob and Jones, Llion and Gomez, Aidan N. and Kaiser, {\L}ukasz and Polosukhin, Illia},
+  booktitle={Advances in Neural Information Processing Systems (NeurIPS)},
+  pages={5998--6008},
+  year={2017}
+}
+
+@article{gae,
+title={Structural Deep Network Embedding},
+  author={Wang, Daixin and Cui, Peng and Zhu, Wenwu},
+  booktitle={Proceedings of the 22nd ACM SIGKDD International Conference on Knowledge Discovery and Data Mining},
+  pages={1225--1234},
+  year={2016}
 }
